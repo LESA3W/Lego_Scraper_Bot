@@ -111,6 +111,8 @@ BANNED_IN_TITLE = [
 BANNED_TITLE_PATTERNS = [
     re.compile(r"(?<![a-z0-9])sw\d{3,4}[a-z]?(?![a-z0-9])"),
     re.compile(r"(?<![a-z0-9])\d+ ?x (?:lego|mini|figur|personnage|clone|storm|trooper)"),
+    # A title that starts with "Figurine ..." sells the figure, even if it quotes a set number.
+    re.compile(r"^(?:lego )?(?:mini ?)?(?:figurines?|personnages?|figuren|figurine lego)(?![a-z])"),
 ]
 
 # Rejected anywhere: phrasing that clearly describes a bulk lot.

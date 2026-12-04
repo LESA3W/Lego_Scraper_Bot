@@ -16,6 +16,7 @@ OK = [
     ("LEGO Star Wars 75353 Verfolgungsjagd auf Endor Diorama NEU & OVP", "Es fehlt nichts"),
     ("LEGO Star Wars 75050 B-Wing - NEUF scellé", "No missing pieces, sealed"),
     ("Lego star wars 75373-1 ambush on mandalore battle pack", ""),
+    ("Lego Star Wars 75300 avec ses figurines", "Complet avec toutes les figurines"),
 ]
 
 BAD = [
@@ -38,6 +39,8 @@ BAD = [
     ("LEGO Star Wars 9496 . Empty box instruction", "", "empty box"),
     ("Lego 75192", "Leider fehlt ein Teil", "fehlt"),
     ("Lego 75192", "Scatola vuota", "scatola vuota"),
+    ("Figurine Lego Star Wars Dark Malak 75379", "", "figurine"),
+    ("Lego figurine Mandalorien 75319", "", "figurine"),
 ]
 
 

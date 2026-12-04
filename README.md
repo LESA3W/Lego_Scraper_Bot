@@ -6,7 +6,7 @@
 > seller rating.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![Tests](https://img.shields.io/badge/tests-79%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-82%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-PolyForm--NC--1.0.0-orange)
 
 ## Demo
@@ -217,7 +217,7 @@ src/lego_scraper/
 ├── notifier.py     Discord embeds and rate-limited delivery
 ├── config.py       strict config schema
 └── sources/        vinted.py, leboncoin.py
-tests/              79 tests, real listing titles as fixtures
+tests/              82 tests, real listing titles as fixtures
 data/legos.json     reference database (593 sets)
 ```
 
@@ -250,7 +250,7 @@ ruff check src tests
 - Discord rate limits are respected. Rejected listings come as a digest
   instead of one message each.
 - A set with no reference price no longer crashes the whole cycle.
-- 79 tests, strict config, a real CLI.
+- 82 tests, strict config, a real CLI.
 
 ## Learnings
 
