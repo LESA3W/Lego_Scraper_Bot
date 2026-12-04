@@ -1,0 +1,205 @@
+"""Vinted source: plain HTTP, no browser, no token.
+
+Vinted's former JSON endpoint (``/api/v2/catalog/items``) now returns 404. The
+catalog page is server-rendered with Next.js and embeds the full result list
+in its React Server Components payload (``self.__next_f.push`` chunks), so we
+read it from there. Item pages carry the description, condition and seller
+rating the same way.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import random
+import re
+
+import httpx
+
+from lego_scraper import __version__
+from lego_scraper.models import Condition, Listing
+from lego_scraper.sources import RateLimited, SourceError
+
+log = logging.getLogger("vinted")
+
+USER_AGENT = f"lego-scraper-bot/{__version__} (+https://github.com/lesa3w/lego-scraper-bot)"
+
+_RSC_CHUNK = re.compile(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', re.S)
+_CONDITION_IN_LABEL = re.compile(r"(?:condition|etat|état)\s*:\s*([^,]+)", re.I)
+_CONDITION_FIELD = re.compile(r'"title":"(?:Condition|État|Etat)","value":"([^"]+)"')
+_DESCRIPTION = re.compile(r'"description":"((?:[^"\\]|\\.)*)"')
+
+CONDITIONS = {
+    "new with tags": Condition.NEW_WITH_TAGS,
+    "neuf avec etiquette": Condition.NEW_WITH_TAGS,
+    "neuf avec étiquette": Condition.NEW_WITH_TAGS,
+    "new without tags": Condition.NEW_WITHOUT_TAGS,
+    "neuf sans etiquette": Condition.NEW_WITHOUT_TAGS,
+    "neuf sans étiquette": Condition.NEW_WITHOUT_TAGS,
+    "very good": Condition.VERY_GOOD,
+    "tres bon etat": Condition.VERY_GOOD,
+    "très bon état": Condition.VERY_GOOD,
+    "good": Condition.GOOD,
+    "bon etat": Condition.GOOD,
+    "bon état": Condition.GOOD,
+    "satisfactory": Condition.SATISFACTORY,
+    "satisfaisant": Condition.SATISFACTORY,
+}
+
+
+def parse_condition(label: str | None) -> Condition:
+    if not label:
+        return Condition.UNKNOWN
+    return CONDITIONS.get(label.strip().lower(), Condition.UNKNOWN)
+
+
+def rsc_payload(html: str) -> str:
+    """Concatenate and unescape the React Server Components chunks of a page."""
+    parts = []
+    for chunk in _RSC_CHUNK.findall(html):
+        try:
+            parts.append(json.loads(f'"{chunk}"'))
+        except json.JSONDecodeError:
+            continue
+    return "".join(parts)
+
+
+def extract_catalog_items(payload: str) -> list[dict]:
+    """Find the search result array (objects with a ``productItem``) in the payload."""
+    decoder = json.JSONDecoder()
+    for m in re.finditer(r'"items":\[\{"id":', payload):
+        try:
+            items, _ = decoder.raw_decode(payload, m.start() + len('"items":'))
+        except json.JSONDecodeError:
+            continue
+        if items and isinstance(items[0], dict) and "productItem" in items[0]:
+            return items
+    return []
+
+
+def _amount(value: dict | None) -> float | None:
+    try:
+        return float(value["amount"]) if value else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def parse_catalog_item(raw: dict, base_url: str) -> Listing | None:
+    p = raw.get("productItem") or {}
+    price = _amount(p.get("price"))
+    if not p.get("id") or price is None:
+        return None
+    box = p.get("itemBox") or {}
+    label = box.get("accessibilityLabel") or ""
+    m = _CONDITION_IN_LABEL.search(label)
+    condition = parse_condition(m.group(1)) if m else Condition.UNKNOWN
+    if condition == Condition.UNKNOWN and box.get("secondLine"):
+        condition = parse_condition(re.split(r"[·•]", box["secondLine"])[-1])
+    photos = p.get("photos") or []
+    user = p.get("user") or {}
+    url = p.get("url") or ""
+    return Listing(
+        platform="vinted",
+        id=str(p["id"]),
+        title=p.get("title") or "",
+        price=price,
+        total_price=_amount(p.get("totalItemPrice")),
+        url=url if url.startswith("http") else f"{base_url}{url}",
+        condition=condition,
+        image=(photos[0].get("url") if photos else None) or p.get("thumbnailUrl") or "",
+        seller_url=f"{base_url}/member/{user['id']}" if user.get("id") else "",
+        seller_is_pro=bool(user.get("isBusiness")),
+    )
+
+
+def apply_item_page(listing: Listing, payload: str) -> Listing:
+    """Fill description, condition and seller info from an item page payload."""
+    descriptions = [json.loads(f'"{d}"') for d in _DESCRIPTION.findall(payload)]
+    if descriptions:
+        listing.description = max(descriptions, key=len)
+
+    cond = _CONDITION_FIELD.search(payload)
+    if cond:
+        parsed = parse_condition(cond.group(1))
+        if parsed != Condition.UNKNOWN:
+            listing.condition = parsed
+
+    idx = payload.find('"feedback_reputation"')
+    if idx >= 0:
+        start = payload.rfind('"data":', 0, idx)
+        if start >= 0:
+            try:
+                seller, _ = json.JSONDecoder().raw_decode(payload, start + len('"data":'))
+            except json.JSONDecodeError:
+                seller = {}
+            rep = seller.get("feedback_reputation")
+            if rep is not None:
+                listing.seller_rating = round(float(rep) * 5, 1)
+            if seller.get("feedback_count") is not None:
+                listing.seller_reviews = int(seller["feedback_count"])
+            listing.seller_name = seller.get("name") or listing.seller_name
+            listing.seller_is_pro = bool(seller.get("business", listing.seller_is_pro))
+
+    listing.enriched = True
+    return listing
+
+
+class VintedSource:
+    name = "vinted"
+
+    def __init__(self, domain: str = "www.vinted.fr", min_delay: float = 1.5):
+        self.base_url = f"https://{domain}"
+        self.min_delay = min_delay
+        self._client: httpx.AsyncClient | None = None
+        self._lock = asyncio.Lock()
+        self._last_request = 0.0
+
+    async def start(self) -> None:
+        self._client = httpx.AsyncClient(
+            headers={"User-Agent": USER_AGENT, "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.5"},
+            follow_redirects=True,
+            timeout=httpx.Timeout(25.0),
+        )
+
+    async def close(self) -> None:
+        if self._client:
+            await self._client.aclose()
+
+    async def _get(self, url: str, params: dict | None = None) -> str:
+        if self._client is None:
+            await self.start()
+        async with self._lock:  # one request at a time, politely spaced
+            loop = asyncio.get_running_loop()
+            wait = self._last_request + self.min_delay + random.uniform(0, 1) - loop.time()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            try:
+                r = await self._client.get(url, params=params)
+            except httpx.HTTPError as e:
+                raise SourceError(f"Vinted request failed: {e}") from e
+            finally:
+                self._last_request = loop.time()
+        if r.status_code == 429:
+            raise RateLimited(float(r.headers.get("Retry-After", 120)))
+        if r.status_code != 200:
+            raise SourceError(f"Vinted returned HTTP {r.status_code} for {r.url}")
+        return r.text
+
+    async def search(self, query: str, page: int = 1) -> list[Listing]:
+        html = await self._get(
+            f"{self.base_url}/catalog",
+            params={"search_text": query, "order": "newest_first", "page": page},
+        )
+        payload = rsc_payload(html)
+        raw_items = extract_catalog_items(payload)
+        if not raw_items and '"items":[]' in payload:
+            return []
+        if not raw_items:
+            raise SourceError("Vinted catalog page had no parsable items (layout changed?)")
+        listings = [parse_catalog_item(r, self.base_url) for r in raw_items]
+        return [item for item in listings if item]
+
+    async def enrich(self, listing: Listing) -> Listing:
+        html = await self._get(listing.url)
+        return apply_item_page(listing, rsc_payload(html))

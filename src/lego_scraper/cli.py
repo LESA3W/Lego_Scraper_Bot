@@ -1,0 +1,186 @@
+"""Command line entry point: ``lego-scraper <command>``."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import contextlib
+import logging
+import signal
+import sys
+
+from lego_scraper import __version__
+from lego_scraper.analyzer import REASONS, Analyzer
+from lego_scraper.catalog import LegoCatalog
+from lego_scraper.config import AppConfig, ConfigError, load_config, webhook_for
+from lego_scraper.engine import PlatformRunner
+from lego_scraper.notifier import ConsoleNotifier, DiscordNotifier
+from lego_scraper.store import Store
+
+log = logging.getLogger("lego-scraper")
+
+
+def build_source(name: str, config: AppConfig, notifier=None):
+    if name == "vinted":
+        from lego_scraper.sources.vinted import VintedSource
+
+        return VintedSource(domain=config.platforms.vinted.domain)
+
+    from lego_scraper.sources.leboncoin import LeboncoinSource
+
+    lbc = config.platforms.leboncoin
+    webhook = webhook_for(config, "leboncoin", "rejects")
+
+    async def ping_captcha():
+        if notifier and webhook:
+            await notifier.send(webhook, {
+                "title": "🧩 LeBonCoin needs you: solve the CAPTCHA in the bot's browser window",
+                "color": 0xFEE75C,
+            })
+
+    return LeboncoinSource(config.resolve(lbc.profile_dir), lbc.shippable_only,
+                           lbc.captcha_timeout_seconds, on_captcha=ping_captcha)
+
+
+async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: bool) -> int:
+    catalog = LegoCatalog.load(config.resolve(config.paths.catalog))
+    store = Store(config.resolve(config.paths.database))
+    store.prune()
+    analyzer = Analyzer(catalog, config, store)
+    notifier = ConsoleNotifier() if dry_run else DiscordNotifier(
+        config.notifications.username, config.notifications.avatar_url)
+    log.info("Lego Scraper %s | %d sets in catalog | platforms: %s%s", __version__, len(catalog),
+             ", ".join(platforms), " | DRY RUN" if dry_run else "")
+
+    if not dry_run:
+        for p in platforms:
+            if not webhook_for(config, p, "deals"):
+                log.warning("No deals webhook for %s: set DISCORD_WEBHOOK_%s in .env",
+                            p, p.upper())
+
+    sources, runners = [], []
+    for p in platforms:
+        source = build_source(p, config, notifier)
+        await source.start()
+        sources.append(source)
+        runners.append(PlatformRunner(p, source, analyzer, store, notifier, config,
+                                      silent_warmup=not once))
+
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        with contextlib.suppress(NotImplementedError, RuntimeError):
+            loop.add_signal_handler(sig, stop.set)
+
+    try:
+        if once:
+            for r in runners:
+                report = await r.run_cycle(cycle=1)
+                log.info("%s: %s", r.platform, report.summary())
+        else:
+            await asyncio.gather(*(r.run_forever(stop) for r in runners))
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        log.info("Stopping...")
+    finally:
+        await notifier.close()
+        for s in sources:
+            with contextlib.suppress(Exception):
+                await s.close()
+        store.close()
+    return 0
+
+
+async def _test_webhooks(config: AppConfig, platforms: list[str]) -> int:
+    notifier = DiscordNotifier(config.notifications.username, config.notifications.avatar_url)
+    ok = True
+    for p in platforms:
+        for kind in ("deals", "rejects"):
+            url = webhook_for(config, p, kind)
+            if not url:
+                print(f"  {p:<10} {kind:<8} not configured")
+                continue
+            sent = await notifier._post(url, {
+                "title": f"✅ Lego Scraper test message ({p} {kind})",
+                "description": "If you can read this, the webhook works.",
+                "color": 0x57F287,
+            })
+            ok &= sent
+            print(f"  {p:<10} {kind:<8} {'OK' if sent else 'FAILED'}")
+    await notifier.close()
+    return 0 if ok else 1
+
+
+def _print_stats(config: AppConfig, days: float) -> int:
+    store = Store(config.resolve(config.paths.database))
+    s = store.stats(days)
+    print(f"Last {days:g} day(s)")
+    for platform, kinds in s["by_platform"].items():
+        print(f"  {platform:<10} accepted={kinds.get('accepted', 0)} "
+              f"rejected={kinds.get('rejected', 0)}")
+    if s["rejections"]:
+        print("Rejections")
+        for reason, n in s["rejections"].items():
+            print(f"  {n:>6}  {REASONS.get(reason or '', reason)}")
+    print(f"Listings tracked: {s['listings_tracked']} | price points: {s['price_points']}")
+    store.close()
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    with contextlib.suppress(AttributeError):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+    parser = argparse.ArgumentParser(prog="lego-scraper", description=__doc__)
+    parser.add_argument("--config", default="config.yaml", help="path to config.yaml")
+    parser.add_argument("-v", "--verbose", action="store_true")
+    parser.add_argument("--version", action="version", version=__version__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    for name, help_text in (("run", "scan forever"), ("once", "run a single scan cycle")):
+        p = sub.add_parser(name, help=help_text)
+        p.add_argument("--platform", choices=["vinted", "leboncoin"], action="append",
+                       help="limit to one platform (repeatable)")
+        p.add_argument("--dry-run", action="store_true",
+                       help="print alerts in the console instead of posting to Discord")
+    p = sub.add_parser("test-webhook", help="post a test message to every configured webhook")
+    p.add_argument("--platform", choices=["vinted", "leboncoin"], action="append")
+    p = sub.add_parser("stats", help="show recent activity from the local database")
+    p.add_argument("--days", type=float, default=1.0)
+    sub.add_parser("check-config", help="validate config.yaml and .env")
+
+    args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s %(levelname)-7s %(name)-9s %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
+    try:
+        config = load_config(args.config)
+    except ConfigError as e:
+        print(f"Config error: {e}", file=sys.stderr)
+        return 2
+
+    platforms = getattr(args, "platform", None) or config.enabled_platforms()
+    if args.command in ("run", "once", "test-webhook") and not platforms:
+        print("No platform enabled: set platforms.<name>.enabled: true in config.yaml",
+              file=sys.stderr)
+        return 2
+
+    if args.command == "check-config":
+        print(f"config OK | enabled platforms: {', '.join(config.enabled_platforms()) or 'none'}")
+        for p in ("vinted", "leboncoin"):
+            for kind in ("deals", "rejects"):
+                print(f"  {p:<10} {kind:<8} webhook "
+                      f"{'set' if webhook_for(config, p, kind) else 'missing'}")
+        return 0
+    if args.command == "stats":
+        return _print_stats(config, args.days)
+    if args.command == "test-webhook":
+        return asyncio.run(_test_webhooks(config, platforms))
+    try:
+        return asyncio.run(_run(config, platforms, once=args.command == "once",
+                                dry_run=args.dry_run))
+    except KeyboardInterrupt:
+        return 0

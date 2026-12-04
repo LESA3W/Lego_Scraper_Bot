@@ -1,34 +1,32 @@
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
 *.egg-info/
 .pytest_cache/
-.mypy_cache/
 .ruff_cache/
+build/
+dist/
 
 # Virtual environments
 .venv/
 venv/
-env/
-ENV/
 
-# Secrets and runtime state — never commit these
+# Secrets and local state: never commit these
 .env
-bots/*/config.yaml
-bots/*/seen.json
-bots/*/stats.json
-bots/*/vinted_token.json
-vinted_state.json
+config.yaml
+data/state.db*
+.browser/
 *.log
 
-# IDE / editor
+# Legacy v1 runtime files
+seen.json
+stats*.json
+vinted_token.json
+vinted_state.json
+
+# IDE / OS
 .idea/
 .vscode/
 .DS_Store
 Thumbs.db
-
-# OS
 desktop.ini

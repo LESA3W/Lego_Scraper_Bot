@@ -1,0 +1,164 @@
+"""Configuration: tuning lives in ``config.yaml``, secrets (webhook URLs) in ``.env``.
+
+The schema is strict (unknown keys are errors) so a typo fails at startup
+instead of silently disabling a filter in the middle of the night.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from dotenv import load_dotenv
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from lego_scraper.models import Condition
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ScanConfig(_Strict):
+    interval_seconds: int = Field(90, ge=20)
+    jitter_seconds: int = Field(30, ge=0)
+    deep_scan_every: int = Field(5, ge=1, description="Scan extra pages every N cycles")
+    deep_pages: list[int] = Field(default_factory=lambda: [2, 3])
+    backoff_start: int = Field(30, ge=1)
+    backoff_max: int = Field(900, ge=1)
+    max_enrich_per_cycle: int = Field(15, ge=0, description="Detail pages opened per cycle at most")
+
+
+class DiscountConfig(_Strict):
+    enabled: bool = True
+    min: int = Field(30, ge=-100, le=100)
+    max: int = Field(80, ge=-100, le=100)
+    basis: Literal["retail", "market", "best"] = "retail"
+    include_fees: bool = Field(True, description="Use the price the buyer pays, fees included")
+
+
+class MarketConfig(_Strict):
+    window_days: int = Field(60, ge=1)
+    min_samples: int = Field(5, ge=2)
+
+
+class SellerConfig(_Strict):
+    enabled: bool = True
+    min_rating: float = Field(4.0, ge=0, le=5)
+    min_reviews: int = Field(3, ge=0)
+    allow_pro: bool = True
+
+
+class FiltersConfig(_Strict):
+    banned_words: bool = True
+    extra_banned_words: list[str] = Field(default_factory=list)
+    multiple_sets: Literal["reject", "best"] = "reject"
+    discount: DiscountConfig = Field(default_factory=DiscountConfig)
+    market: MarketConfig = Field(default_factory=MarketConfig)
+    seller: SellerConfig = Field(default_factory=SellerConfig)
+
+
+class NotificationsConfig(_Strict):
+    username: str = "Lego Scraper"
+    avatar_url: str | None = None
+    rejects: Literal["off", "each", "digest"] = "digest"
+    digest_minutes: int = Field(60, ge=5)
+    price_drop_min_pct: float = Field(5.0, ge=0)
+
+
+class PlatformConfig(_Strict):
+    enabled: bool = False
+    searches: list[str] = Field(default_factory=lambda: ["lego star wars"])
+    allowed_conditions: list[Condition] = Field(default_factory=list)
+    webhook: str | None = None
+    rejects_webhook: str | None = None
+
+
+class VintedConfig(PlatformConfig):
+    domain: str = "www.vinted.fr"
+    allowed_conditions: list[Condition] = Field(
+        default_factory=lambda: [Condition.NEW_WITH_TAGS, Condition.NEW_WITHOUT_TAGS]
+    )
+
+
+class LeboncoinConfig(PlatformConfig):
+    allowed_conditions: list[Condition] = Field(default_factory=lambda: [Condition.NEW])
+    shippable_only: bool = True
+    profile_dir: str = ".browser/leboncoin"
+    captcha_timeout_seconds: int = Field(300, ge=30)
+
+
+class PlatformsConfig(_Strict):
+    vinted: VintedConfig = Field(default_factory=VintedConfig)
+    leboncoin: LeboncoinConfig = Field(default_factory=LeboncoinConfig)
+
+
+class PathsConfig(_Strict):
+    catalog: str = "data/legos.json"
+    database: str = "data/state.db"
+
+
+class AppConfig(_Strict):
+    scan: ScanConfig = Field(default_factory=ScanConfig)
+    filters: FiltersConfig = Field(default_factory=FiltersConfig)
+    notifications: NotificationsConfig = Field(default_factory=NotificationsConfig)
+    platforms: PlatformsConfig = Field(default_factory=PlatformsConfig)
+    paths: PathsConfig = Field(default_factory=PathsConfig)
+
+    base_dir: Path = Field(default=Path("."), exclude=True)
+
+    @model_validator(mode="after")
+    def _check(self) -> AppConfig:
+        d = self.filters.discount
+        if d.min > d.max:
+            raise ValueError(f"filters.discount.min ({d.min}) is greater than max ({d.max})")
+        return self
+
+    def resolve(self, relative: str) -> Path:
+        p = Path(relative)
+        return p if p.is_absolute() else (self.base_dir / p).resolve()
+
+    def enabled_platforms(self) -> list[str]:
+        return [name for name in ("vinted", "leboncoin") if self.platform(name).enabled]
+
+    def platform(self, name: str) -> PlatformConfig:
+        return getattr(self.platforms, name)
+
+
+ENV_WEBHOOKS = {
+    ("vinted", "deals"): "DISCORD_WEBHOOK_VINTED",
+    ("vinted", "rejects"): "DISCORD_WEBHOOK_VINTED_REJECTS",
+    ("leboncoin", "deals"): "DISCORD_WEBHOOK_LEBONCOIN",
+    ("leboncoin", "rejects"): "DISCORD_WEBHOOK_LEBONCOIN_REJECTS",
+}
+
+
+def webhook_for(config: AppConfig, platform: str, kind: Literal["deals", "rejects"]) -> str | None:
+    """Webhook URL for a platform channel: environment first, then config.yaml."""
+    env_value = os.environ.get(ENV_WEBHOOKS[(platform, kind)], "").strip()
+    if env_value:
+        return env_value
+    p = config.platform(platform)
+    return p.webhook if kind == "deals" else p.rejects_webhook
+
+
+class ConfigError(Exception):
+    pass
+
+
+def load_config(path: Path | str = "config.yaml", env_file: Path | str | None = None) -> AppConfig:
+    path = Path(path).resolve()
+    if not path.exists():
+        raise ConfigError(
+            f"Config file not found: {path}\nCopy config.example.yaml to config.yaml first."
+        )
+    load_dotenv(env_file or path.parent / ".env", override=False)
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    try:
+        config = AppConfig.model_validate(raw)
+    except ValidationError as e:
+        raise ConfigError(f"Invalid {path.name}:\n{e}") from e
+    config.base_dir = path.parent
+    return config

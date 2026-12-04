@@ -1,12 +1,12 @@
 # 🤖 Lego Scraper Bot
 
-> Discord bot that continuously scans **LeBonCoin** and **Vinted** for
+> Discord bot that continuously scans **Vinted** and **LeBonCoin** for
 > underpriced Lego sets while filtering out scams. Posts real-time alerts
 > with rich embeds: matched set, reference price, discount %, condition,
-> seller info.
+> seller rating.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![Playwright](https://img.shields.io/badge/playwright-1.40%2B-2EAD33)
+![Tests](https://img.shields.io/badge/tests-63%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-PolyForm--NC--1.0.0-orange)
 
 ## Demo
@@ -24,8 +24,8 @@ What a deal alert looks like in Discord:
   </tr>
 </table>
 
-Each bot streams accepted deals to one channel and rejected listings to a
-second channel so you can tune the filter chain by watching false negatives:
+Each platform posts deals to one channel and a periodic summary of rejected
+listings to a second one, so you can see what the filters are throwing away:
 
 <table>
   <tr>
@@ -46,69 +46,80 @@ second channel so you can tune the filter chain by watching false negatives:
   </tr>
 </table>
 
+<sub>Screenshots from v1. v2 keeps the same embed layout in English. Rejects now arrive as a digest by default.</sub>
+
 ## Why
 
 Used Lego sets on French resale sites are mispriced constantly. Most sellers
 have no idea what their set is worth, while collectors hunt for discounts
-across **LeBonCoin** (Craigslist-style classifieds) and **Vinted**
-(C2C marketplace).
+across **Vinted** and **LeBonCoin**.
 
-I built this bot to flip the asymmetry: scan both platforms 24/7, cross-check
-every listing against a reference DB of ~6,000 Lego sets and push only the
-real deals to a Discord channel while ignoring the obvious scams (incomplete
-sets, custom builds, bricks sold in bulk, parts-only auctions). From a
-100-second scan loop to a webhook embed in under 5 seconds.
+The bot scans both platforms around the clock, identifies the exact set in
+each listing against a reference database of 593 Lego Star Wars sets and
+posts only the real deals. Just as important is what it refuses to post:
+empty boxes, incomplete sets, custom builds, bulk lots, minifigures sold as
+if they were the full set and discounts so steep they are almost certainly
+a scam.
 
-The architectural challenge was that the two platforms behave nothing alike.
-LeBonCoin has no API and ships an aggressive Datadome challenge (slider
-CAPTCHA, headless detection). Vinted exposes a JSON API but requires a fresh
-bearer token from a browser session. The bot handles both behind one shared
-analysis pipeline.
-
-## Architecture
+## How it works
 
 ```mermaid
 flowchart LR
     subgraph Sources
-        L[LeBonCoin<br/>Playwright + CAPTCHA solver]
-        V[Vinted<br/>Hybrid: Playwright bootstrap then HTTP API]
+        V[Vinted<br/>plain HTTP]
+        L[LeBonCoin<br/>real browser, persistent profile]
     end
 
-    subgraph Pipeline[Shared pipeline]
-        A[Analyzer<br/>regex ID extraction]
-        DB[(Lego reference DB<br/>~6,000 sets)]
-        F[Filter chain<br/>state -> id -> banned words -> seller -> discount]
-        N[Notifier<br/>Discord embeds]
+    subgraph Pass1[Pass 1: search results only]
+        ID[Set identification]
+        F1[Scam keywords · condition · discount]
     end
 
-    L --> A
-    V --> A
-    DB --> A
-    A --> F
-    F -->|accepted| N
-    F -->|rejected| N
-    N --> D1[Deals webhook]
-    N --> D2[Rejects webhook<br/>for filter tuning]
+    subgraph Pass2[Pass 2: survivors only]
+        D[Open the listing page]
+        F2[Full description · seller rating]
+    end
+
+    DB[(SQLite<br/>seen listings · price history)]
+    N[Discord notifier<br/>rate-limit aware queue]
+
+    V --> ID
+    L --> ID
+    ID --> F1 -->|needs details| D --> F2
+    F1 -->|decided| N
+    F2 --> N
+    F1 <--> DB
+    N --> C1[#deals]
+    N --> C2[#rejects digest]
 ```
 
-**Components**
-
-- **Scrapers**: per-platform fetchers. LeBonCoin uses a persistent Chromium
-  instance with a Datadome slider auto-solver. Vinted uses a one-shot
-  Playwright bootstrap to extract a bearer token, then pure HTTP requests.
-- **Analyzer**: regex-extracts every 4-7 digit number from title + description,
-  intersects with a 6,000-set Lego reference DB, computes discount vs
-  reference price.
-- **Filter chain**: ordered and configurable: condition state -> ID validity
-  -> banned French keywords ("incomplet", "manque", "vrac"...) -> seller
-  quality -> discount range. First rejection short-circuits.
-- **Notifier**: two Discord webhooks per bot. One for accepted deals (rich
-  embed with image, price comparison, seller profile link), one for
-  rejections (compact embed used to tune filters).
-
-## Stack
-
-Python 3.11+ · Playwright · Requests · PyYAML · Discord webhooks
+- **Two-pass analysis.** Everything that can be decided from search results
+  is decided there. A detail page is opened only for the few listings that
+  survive and still lack information. On a typical cycle that is 15 page
+  loads instead of 96.
+- **Set identification.** Every 4 to 7 digit number is a candidate, but
+  prices ("75 €"), piece counts ("1351 pièces"), phone numbers and postal
+  codes are discarded. That last one matters: Paris postal codes 75001 to
+  75020 are also real Star Wars set numbers. A number found only in the
+  description must be introduced ("réf", "set", "#") or come with words
+  from the set name. Three or more sets in one listing means a bulk lot.
+- **Scam and junk filter.** Whole-word matching on normalized text, in
+  French plus English, German, Italian, Spanish and Dutch, because Vinted
+  France shows listings from all those countries. Reassurances are removed
+  before matching, so "ne manque rien", "manque de place" or "frais réduits
+  si achat en lot" do not reject a good listing. BrickLink minifigure codes
+  in a title ("sw1138") flag a figure sold on its own.
+- **Too good to be true.** A discount above the configured maximum (80% by
+  default) is rejected as a likely scam instead of being posted as a deal.
+- **Reference price.** Retail price by default. The bot also records every
+  comparable price it sees, so after a while it can compare against the
+  **market median** of the last 60 days instead (`basis: market`).
+- **Seller checks.** Minimum rating and number of reviews, optional
+  rejection of professional sellers.
+- **Price drops.** A listing that was already posted is posted again only if
+  its price drops by at least 5%.
+- **First run is silent.** The first cycle records what is already online
+  without alerting, so you do not get 96 notifications on startup.
 
 ## Quick start
 
@@ -118,72 +129,135 @@ cd lego-scraper-bot
 
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-playwright install chromium
+pip install -e .
 
-# Configure each bot (edit the webhook URLs and search text)
-cp bots/vinted/config.yaml.example     bots/vinted/config.yaml
-cp bots/leboncoin/config.yaml.example  bots/leboncoin/config.yaml
+cp config.example.yaml config.yaml
+cp .env.example .env               # paste your Discord webhook URLs here
 
-# Run either bot
-python scripts/run_vinted.py
-python scripts/run_leboncoin.py
+lego-scraper check-config          # validates config.yaml and lists missing webhooks
+lego-scraper once --dry-run        # one scan, alerts printed in the console
+lego-scraper test-webhook          # sends a test message to each configured webhook
+lego-scraper run                   # scan forever
 ```
 
-The first LeBonCoin launch will open a visible browser window. Solve the
-CAPTCHA once if shown; the session is then persisted across cycles.
+LeBonCoin is optional and needs a browser:
+
+```bash
+pip install -e ".[leboncoin]"
+playwright install chromium
+```
+
+Then set `platforms.leboncoin.enabled: true`. A Chromium window opens with
+its own profile kept in `.browser/`. If LeBonCoin shows a CAPTCHA, the bot
+pauses, pings your rejects channel and waits for you to solve it in that
+window. The bot does not try to solve it itself.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `lego-scraper run` | Scan all enabled platforms forever |
+| `lego-scraper once` | Run a single cycle (useful with `--dry-run`) |
+| `lego-scraper test-webhook` | Post a test message to every configured webhook |
+| `lego-scraper stats --days 7` | Accepted and rejected counts, top rejection reasons |
+| `lego-scraper check-config` | Validate the configuration |
+
+`--platform vinted` limits any command to one platform.
 
 ## Configuration
 
-Each bot has its own `config.yaml` (see the `.example` file for the full
-schema). The most useful knobs:
+Secrets go in `.env`:
 
-| Section | Key | Purpose |
+```
+DISCORD_WEBHOOK_VINTED=
+DISCORD_WEBHOOK_VINTED_REJECTS=
+DISCORD_WEBHOOK_LEBONCOIN=
+DISCORD_WEBHOOK_LEBONCOIN_REJECTS=
+```
+
+Everything else is in `config.yaml`. See
+[`config.example.yaml`](config.example.yaml) for every option with its
+default. The schema is strict: an unknown or misspelled key stops the bot at
+startup instead of being silently ignored.
+
+| Key | Default | Purpose |
 |---|---|---|
-| `global` | `loop_delay` / `jitter` | Polite-polling interval in seconds |
-| `global` | `backoff_start` / `backoff_max` | Exponential backoff on errors |
-| `filters` | `priority` | Order in which filters run; first rejection stops |
-| `filters.discount` | `min` / `max` | Accepted discount range vs reference price |
-| `vinted` / `leboncoin` | `search_text` | Search query (e.g. `lego star wars`) |
-| `vinted` / `leboncoin` | `webhook` | Discord webhook for accepted listings |
-| `vinted` / `leboncoin` | `webhook_reject` | Discord webhook for rejected listings |
-| `*.deep_scan_every` | | Cycles between multi-page deep scans |
+| `scan.interval_seconds` | 90 | Time between two scans of a platform |
+| `filters.discount.min` / `max` | 30 / 80 | Deal window; above `max` is treated as a scam |
+| `filters.discount.basis` | retail | `retail`, `market` (median seen by the bot) or `best` |
+| `filters.discount.include_fees` | true | Use the price the buyer pays (Vinted protection fee) |
+| `filters.seller.min_rating` / `min_reviews` | 4.0 / 3 | Seller quality bar |
+| `notifications.rejects` | digest | `off`, `each` or `digest` |
+| `platforms.*.searches` | lego star wars | One or more search queries |
+| `platforms.*.allowed_conditions` | new only | `new_with_tags`, `new_without_tags`, `new`, `very_good`... |
+
+## Project layout
+
+```
+src/lego_scraper/
+├── cli.py          commands
+├── engine.py       scan loop, one asyncio task per platform
+├── analyzer.py     two-pass decision logic
+├── catalog.py      reference set database and set-number extraction
+├── filters.py      multilingual scam and junk detection
+├── store.py        SQLite state and price history
+├── notifier.py     Discord embeds and rate-limited delivery
+├── config.py       strict config schema
+└── sources/        vinted.py, leboncoin.py
+tests/              63 tests, real listing titles as fixtures
+data/legos.json     reference database (593 sets)
+```
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest
+ruff check src tests
+```
+
+## What changed in v2
+
+- Vinted's old JSON endpoint now returns 404, so the v1 Vinted bot had
+  silently stopped finding anything. v2 reads the server-rendered catalog
+  page instead: no browser, no token, an honest User-Agent.
+- One process runs both platforms concurrently instead of two copies of the
+  same loop.
+- Detail pages are loaded for a handful of candidates instead of every
+  listing.
+- The keyword filter no longer rejects "Lothal", "Starship Collection" or
+  "achat en lot". It now understands five more languages.
+- SQLite replaces `seen.json`, which was rewritten in full after every
+  listing and never pruned.
+- Discord rate limits are respected. Rejected listings come as a digest
+  instead of one message each.
+- A set with no reference price no longer crashes the whole cycle.
+- 63 tests, strict config, a real CLI.
 
 ## Learnings
 
-Things this project forced me to figure out:
-
-- **Anti-bot is a moving target.** LeBonCoin's Datadome challenge changes
-  selectors quietly. The current slider solver uses easing and random Y
-  jitter to look human; this lasts until it doesn't. The right answer
-  long-term is rotating residential proxies plus a CAPTCHA-solving service,
-  but for personal use a persistent browser with the occasional manual solve
-  is enough.
-- **Vinted's "API" isn't public.** The bearer token is bound to a session
-  cookie. Both expire fast and the only way to grab them reliably is a short
-  Playwright bootstrap. The bot caches them to disk and only re-bootstraps
-  on 401.
-- **Filter ordering matters more than filter quality.** Putting `state`
-  before `discount` cut Discord noise by ~80% in practice, because most
-  rejects were trivially-disqualified listings the discount filter had no
-  business processing.
-- **Polite polling beats parallelism.** Both platforms throttle aggressively.
-  A single ~90s polling loop with light jitter outperforms anything more
-  ambitious and stays well under any reasonable rate limit.
+- **Scrapers rot silently.** The v1 Vinted bot kept running and logging
+  "fetched 0 items" after its endpoint disappeared. A source that suddenly
+  returns nothing now raises an error instead of looking like a quiet day.
+- **Most of the work is saying no.** On a live Vinted cycle of 96 listings,
+  3 were deals. Getting the other 93 right (and not losing the 3) is what
+  the tests are about.
+- **Keyword filters need context.** A plain substring search for "lot"
+  rejected a sealed set because its description offered cheaper shipping
+  "si achat en lot". Whole words plus a list of safe phrases fixed it.
+- **Cheap checks first.** Opening a listing page costs seconds and goodwill
+  with the site. Deciding on search data whenever possible cut page loads by
+  more than 80%.
 
 ## Limitations & roadmap
 
-- LeBonCoin bot uses `pyautogui.hotkey("win", "down")` to minimize the
-  visible browser. On macOS/Linux this is silently skipped: the window stays
-  visible (functional but ugly).
-- No automated test suite. The scraping layer is the most fragile part and
-  the hardest to test without recording fixtures: that's the obvious next
-  step.
-- The reference Lego DB is a static JSON snapshot. Auto-refreshing it from
-  Brickset / BrickEconomy is a follow-up.
-- Per-platform webhook URLs still live in `config.yaml`. Migrating them to
-  env vars (and reading from `.env`) is on the roadmap.
-- No retry/dedup for Discord webhook failures beyond what `requests` gives.
+- The reference database covers Star Wars only and holds retail prices from
+  a snapshot. Refreshing it automatically is the next step.
+- The LeBonCoin source was ported to the new architecture but needs a human
+  for CAPTCHAs and was not re-tested live during the v2 rewrite.
+- Vinted's page structure can change at any time. The parser fails loudly
+  when it does. The tests pin the expected shape.
+- The market median only becomes useful after the bot has run for a while.
 
 ## License
 

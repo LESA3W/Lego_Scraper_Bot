@@ -1,0 +1,156 @@
+"""Decide whether a listing is a deal worth posting.
+
+Two passes, cheapest first:
+
+1. On search results: price, set identification, scam keywords, condition and
+   discount. Most listings die here without any extra request.
+2. Survivors that still lack information (seller rating, full description,
+   condition) are flagged ``needs_enrichment``; the engine loads their detail
+   page and calls ``evaluate`` again.
+"""
+
+from __future__ import annotations
+
+from lego_scraper.catalog import LegoCatalog
+from lego_scraper.config import AppConfig, PlatformConfig
+from lego_scraper.filters import check_text
+from lego_scraper.models import Condition, Listing, Match, Verdict
+from lego_scraper.store import Store
+
+NEW_CONDITIONS = {Condition.NEW, Condition.NEW_WITH_TAGS, Condition.NEW_WITHOUT_TAGS}
+
+# Reasons, in the order they are checked.
+REASONS = {
+    "missing_price": "No price",
+    "no_set_id": "No known Lego set number",
+    "multiple_sets": "Several sets in one listing (bulk lot)",
+    "banned_words": "Scam or junk keywords",
+    "condition": "Condition not allowed",
+    "no_reference_price": "No reference price for this set",
+    "discount": "Discount outside the configured range",
+    "too_good_to_be_true": "Discount suspiciously high (likely scam)",
+    "seller": "Seller does not meet criteria",
+}
+
+
+class Analyzer:
+    def __init__(self, catalog: LegoCatalog, config: AppConfig, store: Store):
+        self.catalog = catalog
+        self.config = config
+        self.store = store
+
+    def evaluate(self, listing: Listing) -> Verdict:
+        cfg = self.config.filters
+        platform_cfg: PlatformConfig = self.config.platform(listing.platform)
+
+        if not listing.price or listing.price <= 0:
+            return self._reject(listing, "missing_price")
+
+        matches = self.catalog.find_matches(listing.title, listing.description)
+        if not matches:
+            if not listing.enriched and not listing.description:
+                # The set number may only be in the description: worth a look, low priority.
+                return Verdict(listing, accepted=False, needs_enrichment=True,
+                               extra={"priority": 2})
+            return self._reject(listing, "no_set_id")
+        if len(matches) >= 3 and cfg.multiple_sets == "reject":
+            ids = ", ".join(m.set.id for m in matches[:5])
+            return self._reject(listing, "multiple_sets", ids, match=matches[0])
+        match = matches[0]
+
+        if cfg.banned_words:
+            text_check = check_text(listing.title, listing.description, cfg.extra_banned_words)
+            if not text_check.ok:
+                return self._reject(listing, "banned_words", ", ".join(text_check.hits), match)
+
+        allowed = set(platform_cfg.allowed_conditions)
+        if allowed and listing.condition != Condition.UNKNOWN and listing.condition not in allowed:
+            return self._reject(listing, "condition", listing.condition.label, match)
+
+        verdict = Verdict(listing, accepted=False, match=match)
+        self._price(verdict, match)
+        if verdict.reference_price is None:
+            return self._reject(listing, "no_reference_price", match.set.id, match)
+
+        d = cfg.discount
+        if d.enabled and verdict.discount is not None:
+            if verdict.discount > d.max:
+                return self._reject(listing, "too_good_to_be_true",
+                                    f"{verdict.discount}% off (max {d.max}%)", match, verdict)
+            if verdict.discount < d.min:
+                return self._reject(listing, "discount",
+                                    f"{verdict.discount}% off (needs {d.min}-{d.max}%)",
+                                    match, verdict)
+
+        if allowed and listing.condition == Condition.UNKNOWN and listing.enriched:
+            return self._reject(listing, "condition", "unknown", match, verdict)
+
+        s = cfg.seller
+        if s.enabled and listing.enriched:
+            if listing.seller_is_pro and not s.allow_pro:
+                return self._reject(listing, "seller", "professional seller", match, verdict)
+            reviews = listing.seller_reviews or 0
+            if reviews < s.min_reviews:
+                return self._reject(listing, "seller",
+                                    f"{reviews} reviews (needs {s.min_reviews})", match, verdict)
+            if listing.seller_rating is not None and listing.seller_rating < s.min_rating:
+                return self._reject(listing, "seller",
+                                    f"rated {listing.seller_rating:.1f}/5 (needs {s.min_rating})",
+                                    match, verdict)
+
+        needs_detail = not listing.enriched and (
+            s.enabled or not listing.description or listing.condition == Condition.UNKNOWN
+        )
+        if needs_detail:
+            verdict.needs_enrichment = True
+            verdict.extra["priority"] = 1
+            return verdict
+
+        verdict.accepted = True
+        return verdict
+
+    def comparable_price(self, listing: Listing, match: Match | None) -> bool:
+        """Whether this listing's price may feed the market median for its set."""
+        if match is None or match.ambiguous:
+            return False
+        allowed = set(self.config.platform(listing.platform).allowed_conditions) or NEW_CONDITIONS
+        return listing.condition in allowed
+
+    def _price(self, verdict: Verdict, match: Match) -> None:
+        listing = verdict.listing
+        d = self.config.filters.discount
+        m = self.config.filters.market
+        price = listing.total_price if d.include_fees and listing.total_price else listing.price
+
+        median, n = self.store.market_median(match.set.id, m.window_days,
+                                             exclude=(listing.platform, listing.id))
+        if n >= m.min_samples:
+            verdict.market_median, verdict.market_samples = median, n
+
+        retail = match.set.retail_price
+        market = verdict.market_median
+        if d.basis == "retail" or (d.basis == "market" and market is None):
+            ref, label = retail, "retail"
+        elif d.basis == "market":
+            ref, label = market, f"market median (n={n})"
+        elif retail is not None and (market is None or retail >= market):
+            ref, label = retail, "retail"
+        else:
+            ref, label = market, f"market median (n={n})"
+
+        if ref is None and retail is None and market is not None:
+            ref, label = market, f"market median (n={n})"
+        verdict.reference_price, verdict.reference_label = ref, label
+        if ref:
+            verdict.discount = round(100 * (1 - price / ref))
+
+    @staticmethod
+    def _reject(listing: Listing, reason: str, detail: str = "", match: Match | None = None,
+                verdict: Verdict | None = None) -> Verdict:
+        v = verdict or Verdict(listing, accepted=False, match=match)
+        v.accepted = False
+        v.needs_enrichment = False
+        v.reason = reason
+        v.detail = detail
+        v.match = v.match or match
+        return v

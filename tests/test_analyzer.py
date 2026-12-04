@@ -1,0 +1,80 @@
+from conftest import enriched, make_listing
+
+from lego_scraper.models import Condition
+
+
+def test_good_deal_is_accepted_after_enrichment(analyzer):
+    first = analyzer.evaluate(make_listing(price=20.0))
+    assert not first.accepted and first.needs_enrichment
+
+    final = analyzer.evaluate(enriched(price=20.0))
+    assert final.accepted
+    assert final.match.set.id == "75300"
+    assert final.discount == 50
+
+
+def test_fees_are_included_by_default(analyzer):
+    v = analyzer.evaluate(enriched(price=20.0, total_price=24.0))
+    assert v.discount == 40
+
+
+def test_small_discount_is_rejected_without_extra_request(analyzer):
+    v = analyzer.evaluate(make_listing(price=38.0))
+    assert v.reason == "discount" and not v.needs_enrichment
+
+
+def test_too_good_to_be_true(analyzer):
+    v = analyzer.evaluate(make_listing(title="Lego 75192 Faucon Millenium", price=40.0))
+    assert v.reason == "too_good_to_be_true"
+
+
+def test_condition_from_search_rejects_early(analyzer):
+    v = analyzer.evaluate(make_listing(condition=Condition.GOOD))
+    assert v.reason == "condition"
+
+
+def test_unknown_condition_needs_detail_page(analyzer):
+    v = analyzer.evaluate(make_listing(condition=Condition.UNKNOWN))
+    assert v.needs_enrichment
+
+
+def test_missing_reference_price_does_not_crash(analyzer):
+    v = analyzer.evaluate(make_listing(title="Lego 75999 neuf"))
+    assert v.reason == "no_reference_price"
+
+
+def test_bulk_lot_with_many_sets(analyzer):
+    v = analyzer.evaluate(make_listing(title="Lego 75300 75192 75257 neufs"))
+    assert v.reason == "multiple_sets"
+
+
+def test_new_seller_without_reviews_is_rejected(analyzer):
+    v = analyzer.evaluate(enriched(seller_reviews=0, seller_rating=None))
+    assert v.reason == "seller"
+
+
+def test_low_rated_seller_is_rejected(analyzer):
+    v = analyzer.evaluate(enriched(seller_rating=2.5))
+    assert v.reason == "seller"
+
+
+def test_scam_words_in_full_description(analyzer):
+    v = analyzer.evaluate(enriched(description="Il manque le pilote"))
+    assert v.reason == "banned_words"
+
+
+def test_no_id_in_title_asks_for_details_first(analyzer):
+    v = analyzer.evaluate(make_listing(title="Lego Star Wars vaisseau neuf"))
+    assert v.needs_enrichment and v.extra["priority"] == 2
+    v = analyzer.evaluate(enriched(title="Lego Star Wars vaisseau neuf", description="Neuf"))
+    assert v.reason == "no_set_id"
+
+
+def test_market_basis_uses_observed_prices(analyzer, store, config):
+    for i, price in enumerate([30, 32, 34, 36, 38]):
+        store.record_price("75300", "vinted", f"m{i}", price)
+    config.filters.discount.basis = "market"
+    v = analyzer.evaluate(enriched(price=17.0, total_price=None))
+    assert v.reference_price == 34
+    assert v.discount == 50
+    assert "market" in v.reference_label

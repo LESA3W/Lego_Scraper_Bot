@@ -1,0 +1,59 @@
+# Copy to config.yaml and adjust. Webhook URLs go in .env, not here.
+# Every key is optional; the values below are the defaults.
+
+scan:
+  interval_seconds: 90       # time between two scans of the same platform
+  jitter_seconds: 30         # random extra delay so requests are not perfectly regular
+  deep_scan_every: 5         # every N cycles, also scan deep_pages
+  deep_pages: [2, 3]
+  backoff_start: 30          # pause after an error, doubled each time
+  backoff_max: 900
+  max_enrich_per_cycle: 15   # listing detail pages opened per cycle at most
+
+filters:
+  banned_words: true         # reject scams and junk (incomplete, empty box, custom, bulk lot...)
+  extra_banned_words: []     # your own words, e.g. ["polybag"]
+  multiple_sets: reject      # 3+ set numbers in one listing: "reject" (bulk lot) or "best"
+
+  discount:
+    enabled: true
+    min: 30                  # alert only from 30% below the reference price...
+    max: 80                  # ...and above 80% off it is treated as a likely scam
+    basis: retail            # retail | market (median of prices the bot has seen) | best
+    include_fees: true       # compare the price the buyer pays (Vinted buyer protection fee)
+
+  market:
+    window_days: 60          # market median uses listings seen in this window
+    min_samples: 5           # below this, no market median is shown
+
+  seller:
+    enabled: true
+    min_rating: 4.0          # out of 5
+    min_reviews: 3
+    allow_pro: true
+
+notifications:
+  username: Lego Scraper
+  avatar_url: null
+  rejects: digest            # off | each (one message per rejected listing) | digest
+  digest_minutes: 60
+  price_drop_min_pct: 5      # re-alert on an already posted listing only if it drops this much
+
+platforms:
+  vinted:
+    enabled: true
+    domain: www.vinted.fr
+    searches: ["lego star wars"]
+    allowed_conditions: [new_with_tags, new_without_tags]
+
+  leboncoin:
+    enabled: false           # needs: pip install -e .[leboncoin] && playwright install chromium
+    searches: ["lego star wars"]
+    allowed_conditions: [new]
+    shippable_only: true
+    profile_dir: .browser/leboncoin
+    captcha_timeout_seconds: 300
+
+paths:
+  catalog: data/legos.json
+  database: data/state.db
