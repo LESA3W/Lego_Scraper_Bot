@@ -28,6 +28,15 @@ def test_too_good_to_be_true(analyzer):
     assert v.reason == "too_good_to_be_true"
 
 
+def test_expensive_set_has_a_lower_scam_ceiling(analyzer):
+    # Seen live: a 999.99 € Death Star UCS listed at 298 € (69% off). Plausible on a 40 € set,
+    # a scam on a 1000 € one.
+    v = analyzer.evaluate(make_listing(title="Lego 75313 AT-AT UCS neuf", price=298.0))
+    assert v.reason == "too_good_to_be_true"
+    v = analyzer.evaluate(make_listing(title="Lego 75313 AT-AT UCS neuf", price=480.0))
+    assert v.reason != "too_good_to_be_true"
+
+
 def test_condition_from_search_rejects_early(analyzer):
     v = analyzer.evaluate(make_listing(condition=Condition.GOOD))
     assert v.reason == "condition"

@@ -84,6 +84,23 @@ async def test_price_drop_realerts_only_past_threshold(analyzer, store, config):
     assert "Price drop" in notifier.sent[1]["description"]
 
 
+async def test_deal_alert_shows_negotiation_and_profit(analyzer, store, config):
+    source = FakeSource([make_listing(id="d", price=20.0, total_price=21.70)])
+    r, notifier = runner(analyzer, store, config, source, warmup=False)
+    await r.run_cycle(1)
+    fields = {f["name"]: f["value"] for f in notifier.sent[0]["fields"]}
+    assert "Aim for" in fields["🤝 Negotiation"]
+    assert "negotiated" in fields["💰 Profit if resold"]
+
+
+async def test_min_profit_filters_thin_deals(analyzer, store, config):
+    config.deal.min_profit = 50
+    source = FakeSource([make_listing(id="t", price=20.0)])
+    r, notifier = runner(analyzer, store, config, source, warmup=False)
+    report = await r.run_cycle(1)
+    assert notifier.sent == [] and report.reasons == {"low_profit": 1}
+
+
 @respx.mock
 async def test_discord_rate_limit_is_respected():
     route = respx.post("https://discord.test/hook").mock(side_effect=[

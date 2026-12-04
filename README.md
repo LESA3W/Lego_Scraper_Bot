@@ -6,7 +6,7 @@
 > seller rating.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![Tests](https://img.shields.io/badge/tests-63%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-79%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-PolyForm--NC--1.0.0-orange)
 
 ## Demo
@@ -66,7 +66,7 @@ a scam.
 ```mermaid
 flowchart LR
     subgraph Sources
-        V[Vinted<br/>plain HTTP]
+        V[Vinted<br/>RSC flight over plain HTTP]
         L[LeBonCoin<br/>real browser, persistent profile]
     end
 
@@ -109,8 +109,21 @@ flowchart LR
   before matching, so "ne manque rien", "manque de place" or "frais réduits
   si achat en lot" do not reject a good listing. BrickLink minifigure codes
   in a title ("sw1138") flag a figure sold on its own.
-- **Too good to be true.** A discount above the configured maximum (80% by
-  default) is rejected as a likely scam instead of being posted as a deal.
+- **Too good to be true.** A discount above a plausible ceiling is rejected
+  as a likely scam instead of being posted as a deal. The ceiling drops as
+  the set gets more expensive: 80% by default, 65% from 150 € and 50% from
+  400 €. Seen live: a 999.99 € Death Star UCS listed at 298 €.
+- **Negotiation target.** Every alert says what to offer and where to open.
+  The estimate starts from a platform baseline and moves with what the bot
+  can observe: "prix ferme" or "à débattre" in the text, a seller in a
+  hurry, how long the listing has been online, a price already dropped,
+  the number of likes, a professional or very experienced seller, how cheap
+  it already is and round prices. The reasons are printed under the number.
+- **Resale profit.** Profit at the listed price and at the negotiated price,
+  after Vinted's buyer protection fee (computed exactly: 0.70 € + 5%) and
+  shipping. The resale price is the market median the bot has observed when
+  it has enough data, otherwise 90% of the reference price. Set
+  `deal.min_profit` to only be alerted above a given profit.
 - **Reference price.** Retail price by default. The bot also records every
   comparable price it sees, so after a while it can compare against the
   **market median** of the last 60 days instead (`basis: market`).
@@ -204,7 +217,7 @@ src/lego_scraper/
 ├── notifier.py     Discord embeds and rate-limited delivery
 ├── config.py       strict config schema
 └── sources/        vinted.py, leboncoin.py
-tests/              63 tests, real listing titles as fixtures
+tests/              79 tests, real listing titles as fixtures
 data/legos.json     reference database (593 sets)
 ```
 
@@ -218,9 +231,14 @@ ruff check src tests
 
 ## What changed in v2
 
-- Vinted's old JSON endpoint now returns 404, so the v1 Vinted bot had
-  silently stopped finding anything. v2 reads the server-rendered catalog
-  page instead: no browser, no token, an honest User-Agent.
+- Vinted's old JSON endpoints now return 404, so the v1 Vinted bot had
+  silently stopped finding anything. The site moved to the Next.js App
+  Router: the data the browser receives when you navigate is the React
+  Server Components flight. v2 reads that flight (28% lighter than the
+  page, plain JSON) with the full page as a fallback. No browser, no token,
+  an honest User-Agent.
+- Every alert carries a negotiation target and the resale profit with and
+  without negotiation.
 - One process runs both platforms concurrently instead of two copies of the
   same loop.
 - Detail pages are loaded for a handful of candidates instead of every
@@ -232,7 +250,7 @@ ruff check src tests
 - Discord rate limits are respected. Rejected listings come as a digest
   instead of one message each.
 - A set with no reference price no longer crashes the whole cycle.
-- 63 tests, strict config, a real CLI.
+- 79 tests, strict config, a real CLI.
 
 ## Learnings
 

@@ -15,6 +15,7 @@ import asyncio
 import json
 import logging
 import random
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -63,7 +64,18 @@ def parse_search_ad(ad: dict) -> Listing | None:
         seller_name=owner.get("name") or "",
         seller_is_pro=owner.get("type") == "pro",
         location=", ".join(x for x in (location.get("city"), location.get("zipcode")) if x),
+        listed_at=parse_date(ad.get("first_publication_date") or ad.get("index_date")),
     )
+
+
+def parse_date(value: str | None) -> float | None:
+    """LeBonCoin dates are "2026-12-04 14:00:00" in French local time."""
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value[:19], "%Y-%m-%d %H:%M:%S").timestamp()
+    except ValueError:
+        return None
 
 
 def apply_ad_page(listing: Listing, ad: dict) -> Listing:

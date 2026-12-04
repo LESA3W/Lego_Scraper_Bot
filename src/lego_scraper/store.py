@@ -53,6 +53,7 @@ class SeenListing:
     price: float
     status: str
     notified_price: float | None
+    first_seen: float
 
 
 class Store:
@@ -69,7 +70,8 @@ class Store:
 
     def get(self, platform: str, listing_id: str) -> SeenListing | None:
         row = self.db.execute(
-            "SELECT price, status, notified_price FROM listings WHERE platform=? AND id=?",
+            "SELECT price, status, notified_price, first_seen FROM listings "
+            "WHERE platform=? AND id=?",
             (platform, listing_id),
         ).fetchone()
         return SeenListing(*row) if row else None

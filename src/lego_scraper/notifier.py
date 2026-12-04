@@ -32,6 +32,10 @@ def euros(value: float | None) -> str:
     return "?" if value is None else f"{value:,.2f} €".replace(",", " ")
 
 
+def signed(value: float) -> str:
+    return f"{'+' if value >= 0 else '−'}{euros(abs(value))}"
+
+
 def _seller_line(v: Verdict) -> str:
     li = v.listing
     name = li.seller_name or "Seller"
@@ -58,6 +62,9 @@ def deal_embed(v: Verdict) -> dict:
         lines.append(f"📍 {li.location}")
     if v.match.ambiguous:
         lines.append("⚠️ Several set numbers in this listing, double-check the set.")
+    if (v.discount or 0) >= 45 and (li.seller_reviews or 0) < 10:
+        lines.append("⚠️ Big discount from a seller with few reviews: pay only through the "
+                     "platform, never by transfer or outside the app.")
 
     fields = [
         {"name": " ", "value": f"**💸 {euros(li.price)}**", "inline": True},
@@ -74,6 +81,25 @@ def deal_embed(v: Verdict) -> dict:
                        "inline": True})
     elif v.reference_label != "retail":
         fields.append({"name": " ", "value": f"📊 vs {v.reference_label}", "inline": True})
+
+    nego = v.negotiation
+    if nego is not None:
+        if nego.pct > 0:
+            line = (f"Aim for **{euros(nego.target)}** (−{nego.pct} %)"
+                    f" · open at **{euros(nego.opening)}**")
+        else:
+            line = f"Little room: offer **{euros(nego.target)}** at most"
+        if nego.reasons:
+            line += f"\n*{', '.join(nego.reasons)}*"
+        fields.append({"name": "🤝 Negotiation", "value": line[:1024], "inline": False})
+
+    profit = v.profit
+    if profit is not None:
+        line = (f"Resale ~**{euros(profit.resale)}** ({profit.resale_basis})\n"
+                f"{signed(profit.profit_listed)} at listed price · "
+                f"**{signed(profit.profit_target)}** negotiated (ROI {profit.roi_target} %)\n"
+                f"*buy cost {euros(profit.cost_target)} incl. fees and shipping*")
+        fields.append({"name": "💰 Profit if resold", "value": line[:1024], "inline": False})
 
     now = datetime.now()
     embed = {

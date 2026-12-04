@@ -11,10 +11,11 @@ from dataclasses import dataclass, field
 
 from lego_scraper.analyzer import Analyzer
 from lego_scraper.config import AppConfig, webhook_for
+from lego_scraper.deal import estimate_negotiation, estimate_profit, listing_age_days
 from lego_scraper.models import Listing, Verdict
 from lego_scraper.notifier import deal_embed, digest_embed, reject_embed
 from lego_scraper.sources import RateLimited, Source, SourceError
-from lego_scraper.store import Store
+from lego_scraper.store import SeenListing, Store
 
 
 @dataclass
@@ -112,7 +113,7 @@ class PlatformRunner:
             if verdict.needs_enrichment and not self.warming_up:
                 to_enrich.append((verdict.extra.get("priority", 1), verdict))
             else:
-                await self._finalize(verdict, seen.notified_price if seen else None, report)
+                await self._finalize(verdict, seen, report)
 
         to_enrich.sort(key=lambda pv: pv[0])
         budget = scan.max_enrich_per_cycle
@@ -137,19 +138,30 @@ class PlatformRunner:
                 final.needs_enrichment = False
                 final.reason = final.reason or "no_set_id"
             seen = self.store.get(self.platform, listing.id)
-            await self._finalize(final, seen.notified_price if seen else None, report)
+            await self._finalize(final, seen, report)
 
         if self.warming_up:
             self.warming_up = False
             self.log.info("Warm-up done: %d listings recorded, alerts are now live", report.new)
         return report
 
-    async def _finalize(self, v: Verdict, notified_price: float | None,
+    async def _finalize(self, v: Verdict, seen: SeenListing | None,
                         report: CycleReport) -> None:
         li = v.listing
         warmup = self.warming_up
+        notified_price = seen.notified_price if seen else None
         if v.needs_enrichment:  # warm-up: record without loading details
             v.accepted, v.reason = False, "warmup"
+
+        if v.accepted:
+            deal_cfg = self.config.deal
+            age = listing_age_days(li, seen.first_seen if seen else None)
+            v.negotiation = estimate_negotiation(v, deal_cfg, age)
+            v.profit = estimate_profit(v, v.negotiation, deal_cfg)
+            if (deal_cfg.min_profit is not None and v.profit is not None
+                    and v.profit.profit_target < deal_cfg.min_profit):
+                v.accepted, v.reason = False, "low_profit"
+                v.detail = f"{v.profit.profit_target:+.0f} € (needs {deal_cfg.min_profit:+.0f} €)"
 
         if self.analyzer.comparable_price(li, v.match) and v.reason not in (
             "banned_words", "multiple_sets"

@@ -19,7 +19,10 @@ filters:
     enabled: true
     min: 30                  # alert only from 30% below the reference price...
     max: 80                  # ...and above 80% off it is treated as a likely scam
-    basis: retail            # retail | market (median of prices the bot has seen) | best
+    max_by_reference:        # lower ceiling for expensive sets: {reference from: max %}
+      150: 65
+      400: 50
+    basis: retail           # retail | market (median of prices the bot has seen) | best
     include_fees: true       # compare the price the buyer pays (Vinted buyer protection fee)
 
   market:
@@ -31,6 +34,17 @@ filters:
     min_rating: 4.0          # out of 5
     min_reviews: 3
     allow_pro: true
+
+deal:                        # negotiation target and resale profit shown on every alert
+  base_negotiation_pct: {vinted: 10, leboncoin: 15}
+  max_negotiation_pct: 30
+  shipping_cost: 5.5         # what you pay to receive the set
+  leboncoin_buyer_fee: 0     # Vinted's fee is computed exactly (0.70 € + 5%)
+  resale_undercut_pct: 5     # list a bit under the market median to sell fast
+  retail_resale_pct: 90      # without market data, expect this % of the reference price
+  resale_fee_pct: 0          # seller fees when you resell (Vinted: none)
+  resale_shipping_cost: 0    # paid by your buyer on Vinted
+  min_profit: null           # e.g. 10: only alert when the negotiated profit is at least 10 €
 
 notifications:
   username: Lego Scraper

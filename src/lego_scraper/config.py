@@ -35,6 +35,10 @@ class DiscountConfig(_Strict):
     enabled: bool = True
     min: int = Field(30, ge=-100, le=100)
     max: int = Field(80, ge=-100, le=100)
+    max_by_reference: dict[int, int] = Field(
+        default_factory=lambda: {150: 65, 400: 50},
+        description="Lower scam ceiling for expensive sets: {reference price from: max %}",
+    )
     basis: Literal["retail", "market", "best"] = "retail"
     include_fees: bool = Field(True, description="Use the price the buyer pays, fees included")
 
@@ -58,6 +62,24 @@ class FiltersConfig(_Strict):
     discount: DiscountConfig = Field(default_factory=DiscountConfig)
     market: MarketConfig = Field(default_factory=MarketConfig)
     seller: SellerConfig = Field(default_factory=SellerConfig)
+
+
+class DealConfig(_Strict):
+    """Negotiation and resale profit estimates shown on each deal alert."""
+
+    base_negotiation_pct: dict[str, int] = Field(
+        default_factory=lambda: {"vinted": 10, "leboncoin": 15}
+    )
+    max_negotiation_pct: int = Field(30, ge=0, le=60)
+    shipping_cost: float = Field(5.5, ge=0, description="What you pay to receive the set")
+    leboncoin_buyer_fee: float = Field(0.0, ge=0)
+    resale_undercut_pct: float = Field(5.0, ge=0, le=50,
+                                       description="Price below the market median to sell fast")
+    retail_resale_pct: int = Field(90, ge=10, le=300,
+                                   description="Resale price as % of reference without market data")
+    resale_fee_pct: float = Field(0.0, ge=0, le=50, description="Seller fees when you resell")
+    resale_shipping_cost: float = Field(0.0, ge=0, description="Shipping you pay when reselling")
+    min_profit: float | None = Field(None, description="Only alert above this negotiated profit")
 
 
 class NotificationsConfig(_Strict):
@@ -104,6 +126,7 @@ class AppConfig(_Strict):
     scan: ScanConfig = Field(default_factory=ScanConfig)
     filters: FiltersConfig = Field(default_factory=FiltersConfig)
     notifications: NotificationsConfig = Field(default_factory=NotificationsConfig)
+    deal: DealConfig = Field(default_factory=DealConfig)
     platforms: PlatformsConfig = Field(default_factory=PlatformsConfig)
     paths: PathsConfig = Field(default_factory=PathsConfig)
 

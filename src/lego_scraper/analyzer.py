@@ -30,7 +30,18 @@ REASONS = {
     "discount": "Discount outside the configured range",
     "too_good_to_be_true": "Discount suspiciously high (likely scam)",
     "seller": "Seller does not meet criteria",
+    "low_profit": "Resale profit below the configured minimum",
 }
+
+
+def max_discount_for(reference: float | None, default_max: int, tiers: dict[int, int]) -> int:
+    """Plausible discount ceiling: a 1000 € set at 70% off is a scam far more often than a
+    30 € one. Tiers map a reference price threshold to a lower ceiling."""
+    ceiling = default_max
+    for threshold, tier_max in sorted(tiers.items()):
+        if reference is not None and reference >= threshold:
+            ceiling = min(ceiling, tier_max)
+    return ceiling
 
 
 class Analyzer:
@@ -74,9 +85,12 @@ class Analyzer:
 
         d = cfg.discount
         if d.enabled and verdict.discount is not None:
-            if verdict.discount > d.max:
-                return self._reject(listing, "too_good_to_be_true",
-                                    f"{verdict.discount}% off (max {d.max}%)", match, verdict)
+            ceiling = max_discount_for(verdict.reference_price, d.max, d.max_by_reference)
+            if verdict.discount > ceiling:
+                return self._reject(
+                    listing, "too_good_to_be_true",
+                    f"{verdict.discount}% off a {verdict.reference_price:.0f} € set "
+                    f"(max {ceiling}%)", match, verdict)
             if verdict.discount < d.min:
                 return self._reject(listing, "discount",
                                     f"{verdict.discount}% off (needs {d.min}-{d.max}%)",

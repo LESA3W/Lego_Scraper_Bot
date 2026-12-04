@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 
 class Condition(StrEnum):
@@ -56,6 +57,8 @@ class Listing:
     seller_reviews: int | None = None
     seller_is_pro: bool = False
     location: str = ""
+    favourites: int | None = None  # likes, a demand signal (Vinted)
+    listed_at: float | None = None  # publication time (epoch) when the platform gives it
     enriched: bool = False
 
     @property
@@ -101,4 +104,6 @@ class Verdict:
     market_samples: int = 0
     previous_price: float | None = None  # set when this is a price drop on a known listing
     needs_enrichment: bool = False  # cheap filters passed, detail page required to decide
+    negotiation: Any = None  # deal.Negotiation, set on accepted deals
+    profit: Any = None  # deal.Profit, set on accepted deals
     extra: dict = field(default_factory=dict)
