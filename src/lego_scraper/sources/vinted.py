@@ -23,7 +23,7 @@ from lego_scraper.sources import RateLimited, SourceError
 
 log = logging.getLogger("vinted")
 
-USER_AGENT = f"lego-scraper-bot/{__version__} (+https://github.com/lesa3w/lego-scraper-bot)"
+USER_AGENT = f"lego-scraper-bot/{__version__} (+https://github.com/lesa3w/Lego_Scraper_Bot)"
 
 _RSC_CHUNK = re.compile(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', re.S)
 _CONDITION_IN_LABEL = re.compile(r"(?:condition|etat|état)\s*:\s*([^,]+)", re.I)
