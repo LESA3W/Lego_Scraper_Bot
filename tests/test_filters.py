@@ -1,0 +1,58 @@
+import pytest
+
+from lego_scraper.filters import check_text
+
+OK = [
+    ("Lego Star Wars 75300 neuf", "Frais de port au minimum si achat en lot"),
+    ("Lego Star Wars Lothal Speeder", ""),
+    ("Lego X-wing pilot helmet", ""),
+    ("Lego 75192 neuf", "Je vends cause manque de place"),
+    ("Lego 75192 neuf", "Complet, il ne manque rien, boîte non abîmée"),
+    ("Lego 75192", "Aucune pièce manquante"),
+    ("Lego 75192 neuf", "Set très recherché, livré rapidement"),
+    ("Lego 75192 neuf", "Je vous montre la copie de la facture"),
+    # Real titles seen live on Vinted, all legit:
+    ("LEGO Star Wars 75404 Acclamator-Class Assault Ship – Starship Collection", ""),
+    ("LEGO Star Wars 75353 Verfolgungsjagd auf Endor Diorama NEU & OVP", "Es fehlt nichts"),
+    ("LEGO Star Wars 75050 B-Wing - NEUF scellé", "No missing pieces, sealed"),
+    ("Lego star wars 75373-1 ambush on mandalore battle pack", ""),
+]
+
+BAD = [
+    ("Lego 75192", "Il manque 2 pièces", "manque"),
+    ("Lego 75192", "Boîte vide, sans les pièces", "boite vide"),
+    ("Lego 75192", "BOITE ABIMEE sur un coin", "boite abimee"),
+    ("Lot Lego Star Wars", "", "lot (title)"),
+    ("Lego Star Wars", "Gros lot de 12 sets", "lot de 12"),
+    ("Lego Star Wars custom", "", "custom"),
+    ("Compatible Lego Star Wars", "", "compatible lego"),
+    ("Jeu vidéo Lego Star Wars Switch", "", "jeu video (title)"),
+    ("Je recherche Lego 75192", "", "je recherche"),
+    ("Minifig seule Dark Vador", "", "minifig seule"),
+    ("Lego 75192", "Notice seule", "notice seule"),
+    # Real titles seen live on Vinted, all junk:
+    ("3x Lego Star Wars Stormtrooper Minifiguren inkl. Artillery Trooper Set 75311", "",
+     "minifiguren (title)"),
+    ("LEGO Star Wars Imperial TIE Fighter Pilot (codice sw1138) set 75300", "", "sw1138"),
+    ("Lego Star Wars Figuren / Set 75016", "", "figuren (title)"),
+    ("LEGO Star Wars 9496 . Empty box instruction", "", "empty box"),
+    ("Lego 75192", "Leider fehlt ein Teil", "fehlt"),
+    ("Lego 75192", "Scatola vuota", "scatola vuota"),
+]
+
+
+@pytest.mark.parametrize(("title", "description"), OK)
+def test_legit_listings_pass(title, description):
+    result = check_text(title, description)
+    assert result.ok, result.hits
+
+
+@pytest.mark.parametrize(("title", "description", "expected"), BAD)
+def test_scams_and_junk_are_caught(title, description, expected):
+    result = check_text(title, description)
+    assert not result.ok
+    assert any(expected in hit for hit in result.hits), result.hits
+
+
+def test_extra_banned_words():
+    assert not check_text("Lego polybag 30654", "", ["polybag"]).ok
