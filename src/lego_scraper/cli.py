@@ -149,6 +149,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("stats", help="show recent activity from the local database")
     p.add_argument("--days", type=float, default=1.0)
     sub.add_parser("check-config", help="validate config.yaml and .env")
+    p = sub.add_parser("api", help="serve the local JSON API (search, item details, deals)")
+    p.add_argument("--host", default="127.0.0.1",
+                   help="0.0.0.0 to reach it from other machines (needs a firewall rule)")
+    p.add_argument("--port", type=int, default=8091)
 
     args = parser.parse_args(argv)
     handlers: list[logging.Handler] = []
@@ -186,6 +190,13 @@ def main(argv: list[str] | None = None) -> int:
         return _print_stats(config, args.days)
     if args.command == "test-webhook":
         return asyncio.run(_test_webhooks(config, platforms))
+    if args.command == "api":
+        from lego_scraper.api import serve
+
+        try:
+            return asyncio.run(serve(config, args.host, args.port))
+        except KeyboardInterrupt:
+            return 0
     try:
         return asyncio.run(_run(config, platforms, once=args.command == "once",
                                 dry_run=args.dry_run))

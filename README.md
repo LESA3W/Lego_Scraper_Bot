@@ -6,7 +6,7 @@
 > seller rating.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![Tests](https://img.shields.io/badge/tests-82%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-90%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-PolyForm--NC--1.0.0-orange)
 
 ## Demo
@@ -174,8 +174,31 @@ window. The bot does not try to solve it itself.
 | `lego-scraper test-webhook` | Post a test message to every configured webhook |
 | `lego-scraper stats --days 7` | Accepted and rejected counts, top rejection reasons |
 | `lego-scraper check-config` | Validate the configuration |
+| `lego-scraper api` | Serve the local JSON API on port 8091 |
 
 `--platform vinted` limits any command to one platform.
+
+## JSON API
+
+Vinted no longer has a public JSON API. `lego-scraper api` gives you one: the
+same data and analysis as the bot, served as JSON on `http://127.0.0.1:8091`.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /vinted/search?q=lego+star+wars&page=1` | The newest listings: price, total with fees, condition, likes, photo, seller |
+| `GET /vinted/items/{id}` | Description, condition, seller name, rating and reviews |
+| `GET /vinted/deals?q=lego+star+wars&enrich=10` | Deals sorted by profit, each with its set, discount, negotiation target and resale profit, plus a count of rejections by reason |
+| `GET /health` | Status and version |
+
+```bash
+lego-scraper api                      # http://127.0.0.1:8091
+curl "http://127.0.0.1:8091/vinted/deals?q=lego+star+wars"
+```
+
+It is read-only: it never posts to Discord and never marks a listing as seen,
+so it can run next to the bot. `enrich` is how many listing pages it may open
+to check descriptions and sellers (40 at most). Use `--host 0.0.0.0` to reach
+it from another machine.
 
 ## Configuration
 
@@ -209,6 +232,7 @@ startup instead of being silently ignored.
 ```
 src/lego_scraper/
 ├── cli.py          commands
+├── api.py          local JSON API
 ├── engine.py       scan loop, one asyncio task per platform
 ├── analyzer.py     two-pass decision logic
 ├── catalog.py      reference set database and set-number extraction
@@ -217,7 +241,7 @@ src/lego_scraper/
 ├── notifier.py     Discord embeds and rate-limited delivery
 ├── config.py       strict config schema
 └── sources/        vinted.py, leboncoin.py
-tests/              82 tests, real listing titles as fixtures
+tests/              90 tests, real listing titles as fixtures
 data/legos.json     reference database (593 sets)
 ```
 
@@ -250,7 +274,7 @@ ruff check src tests
 - Discord rate limits are respected. Rejected listings come as a digest
   instead of one message each.
 - A set with no reference price no longer crashes the whole cycle.
-- 82 tests, strict config, a real CLI.
+- 90 tests, strict config, a real CLI and a local JSON API.
 
 ## Learnings
 
