@@ -8,6 +8,7 @@ import contextlib
 import logging
 import signal
 import sys
+from logging.handlers import RotatingFileHandler
 
 from lego_scraper import __version__
 from lego_scraper.analyzer import REASONS, Analyzer
@@ -133,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="lego-scraper", description=__doc__)
     parser.add_argument("--config", default="config.yaml", help="path to config.yaml")
     parser.add_argument("-v", "--verbose", action="store_true")
+    parser.add_argument("--log-file", help="write logs to this file (rotated at 5 MB, 3 kept)")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -149,10 +151,15 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("check-config", help="validate config.yaml and .env")
 
     args = parser.parse_args(argv)
+    handlers: list[logging.Handler] = []
+    if args.log_file:
+        handlers.append(RotatingFileHandler(args.log_file, maxBytes=5_000_000, backupCount=3,
+                                            encoding="utf-8"))
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)-7s %(name)-9s %(message)s",
-        datefmt="%H:%M:%S",
+        datefmt="%Y-%m-%d %H:%M:%S" if args.log_file else "%H:%M:%S",
+        handlers=handlers or None,
     )
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
