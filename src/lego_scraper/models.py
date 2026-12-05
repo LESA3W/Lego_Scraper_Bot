@@ -1,4 +1,4 @@
-"""Core data types shared by sources, the analyzer, the store and the notifier."""
+"""Core data types shared by sources, the analyzer, the store and the website."""
 
 from __future__ import annotations
 
@@ -77,6 +77,7 @@ class LegoSet:
     retail_price: float | None
     link: str | None = None
     keywords: tuple[str, ...] = ()
+    theme: str = "Star Wars"
 
 
 @dataclass

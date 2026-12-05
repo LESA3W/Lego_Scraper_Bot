@@ -54,3 +54,11 @@ def test_merge_updates_prices_and_adds_sets():
 def test_decode_falls_back_to_cp1252():
     assert decode("Étoile".encode()) == "Étoile"
     assert decode("Étoile".encode("cp1252")) == "Étoile"
+
+
+def test_a_set_listed_in_two_themes_keeps_the_first():
+    catalog = {}
+    sw = [s for s in parse_list_page(PAGE) if s.id == "75102"]
+    report = merge(catalog, sw, "Star Wars")
+    merge(catalog, sw, "Icons", report, {"75102"})
+    assert catalog["75102"]["theme"] == "Star Wars" and report.added == 1

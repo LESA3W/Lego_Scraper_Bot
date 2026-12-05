@@ -13,16 +13,16 @@ from logging.handlers import RotatingFileHandler
 from lego_scraper import __version__
 from lego_scraper.analyzer import REASONS, Analyzer
 from lego_scraper.catalog import LegoCatalog
-from lego_scraper.config import AppConfig, ConfigError, load_config, webhook_for
+from lego_scraper.config import AppConfig, ConfigError, load_config
 from lego_scraper.engine import PlatformRunner
-from lego_scraper.notifier import ConsoleNotifier, DiscordNotifier
+from lego_scraper.models import Verdict
 from lego_scraper.sources import RateLimited, SourceError
 from lego_scraper.store import Store
 
 log = logging.getLogger("lego-scraper")
 
 
-def build_source(name: str, config: AppConfig, notifier=None):
+def build_source(name: str, config: AppConfig):
     if name == "vinted":
         from lego_scraper.sources.vinted import VintedSource
 
@@ -31,17 +31,22 @@ def build_source(name: str, config: AppConfig, notifier=None):
     from lego_scraper.sources.leboncoin import LeboncoinSource
 
     lbc = config.platforms.leboncoin
-    webhook = webhook_for(config, "leboncoin", "rejects")
-
-    async def ping_captcha():
-        if notifier and webhook:
-            await notifier.send(webhook, {
-                "title": "🧩 LeBonCoin needs you: solve the CAPTCHA in the bot's browser window",
-                "color": 0xFEE75C,
-            })
-
     return LeboncoinSource(config.resolve(lbc.profile_dir), lbc.shippable_only,
-                           lbc.captcha_timeout_seconds, on_captcha=ping_captcha)
+                           lbc.captcha_timeout_seconds)
+
+
+def print_deal(v: Verdict) -> None:
+    """--dry-run output: one deal per block, in the console."""
+    li, s = v.listing, v.match.set
+    lines = [f"\nDEAL {s.id} {s.name}: {li.price:.2f} EUR"
+             + (f" ({v.discount}% off {v.reference_price:.2f})" if v.discount is not None else ""),
+             f"    {li.title}", f"    {li.url}"]
+    if v.negotiation and not v.extra.get("free"):
+        lines.append(f"    aim for {v.negotiation.target:.0f} EUR (-{v.negotiation.pct}%)")
+    if v.profit:
+        p = v.profit
+        lines.append(f"    profit {p.profit_listed:+.2f} / {p.profit_target:+.2f} EUR")
+    print("\n".join(lines))
 
 
 async def _refresh_if_stale(path) -> bool:
@@ -71,27 +76,21 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
     if not once:
         await _refresh_if_stale(catalog_path)
     catalog = LegoCatalog.load(catalog_path)
-    store = Store(config.resolve(config.paths.database))
+    # A dry run leaves the real database (and so the deals site) untouched.
+    store = Store(":memory:" if dry_run else config.resolve(config.paths.database))
     store.prune()
     analyzer = Analyzer(catalog, config, store)
-    notifier = ConsoleNotifier() if dry_run else DiscordNotifier(
-        config.notifications.username, config.notifications.avatar_url)
     log.info("Lego Scraper %s | %d sets in catalog | platforms: %s%s", __version__, len(catalog),
              ", ".join(platforms), " | DRY RUN" if dry_run else "")
 
-    if not dry_run and not config.web.enabled:
-        for p in platforms:
-            if not webhook_for(config, p, "deals"):
-                log.warning("No deals webhook for %s: set DISCORD_WEBHOOK_%s in .env",
-                            p, p.upper())
-
     sources, runners = [], []
     for p in platforms:
-        source = build_source(p, config, notifier)
+        source = build_source(p, config)
         await source.start()
         sources.append(source)
-        runners.append(PlatformRunner(p, source, analyzer, store, notifier, config,
-                                      silent_warmup=not once))
+        runners.append(PlatformRunner(p, source, analyzer, store, config,
+                                      silent_warmup=not once,
+                                      on_deal=print_deal if dry_run else None))
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -103,7 +102,7 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
         stop.set()
 
     web = None
-    if config.web.enabled and not once:
+    if config.web.enabled and not once and not dry_run:
         from lego_scraper.api import start_web
 
         vinted = next((s for s in sources if s.name == "vinted"), None)
@@ -135,32 +134,11 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
     finally:
         if web is not None:
             web.close()
-        await notifier.close()
         for s in sources:
             with contextlib.suppress(Exception):
                 await s.close()
         store.close()
     return 0
-
-
-async def _test_webhooks(config: AppConfig, platforms: list[str]) -> int:
-    notifier = DiscordNotifier(config.notifications.username, config.notifications.avatar_url)
-    ok = True
-    for p in platforms:
-        for kind in ("deals", "rejects"):
-            url = webhook_for(config, p, kind)
-            if not url:
-                print(f"  {p:<10} {kind:<8} not configured")
-                continue
-            sent = await notifier._post(url, {
-                "title": f"✅ Lego Scraper test message ({p} {kind})",
-                "description": "If you can read this, the webhook works.",
-                "color": 0x57F287,
-            })
-            ok &= sent
-            print(f"  {p:<10} {kind:<8} {'OK' if sent else 'FAILED'}")
-    await notifier.close()
-    return 0 if ok else 1
 
 
 def _print_stats(config: AppConfig, days: float) -> int:
@@ -195,12 +173,10 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--platform", choices=["vinted", "leboncoin"], action="append",
                        help="limit to one platform (repeatable)")
         p.add_argument("--dry-run", action="store_true",
-                       help="print alerts in the console instead of posting to Discord")
-    p = sub.add_parser("test-webhook", help="post a test message to every configured webhook")
-    p.add_argument("--platform", choices=["vinted", "leboncoin"], action="append")
+                       help="print deals in the console, leave the database and the site alone")
     p = sub.add_parser("stats", help="show recent activity from the local database")
     p.add_argument("--days", type=float, default=1.0)
-    sub.add_parser("check-config", help="validate config.yaml and .env")
+    sub.add_parser("check-config", help="validate config.yaml")
     p = sub.add_parser("api", help="serve the local JSON API (search, item details, deals)")
     p.add_argument("--host", default="127.0.0.1",
                    help="0.0.0.0 to reach it from other machines (needs a firewall rule)")
@@ -228,17 +204,13 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     platforms = getattr(args, "platform", None) or config.enabled_platforms()
-    if args.command in ("run", "once", "test-webhook") and not platforms:
+    if args.command in ("run", "once") and not platforms:
         print("No platform enabled: set platforms.<name>.enabled: true in config.yaml",
               file=sys.stderr)
         return 2
 
     if args.command == "check-config":
         print(f"config OK | enabled platforms: {', '.join(config.enabled_platforms()) or 'none'}")
-        for p in ("vinted", "leboncoin"):
-            for kind in ("deals", "rejects"):
-                print(f"  {p:<10} {kind:<8} webhook "
-                      f"{'set' if webhook_for(config, p, kind) else 'missing'}")
         return 0
     if args.command == "stats":
         return _print_stats(config, args.days)
@@ -251,8 +223,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Catalog refresh failed: {e}", file=sys.stderr)
             return 1
         return 0
-    if args.command == "test-webhook":
-        return asyncio.run(_test_webhooks(config, platforms))
     if args.command == "api":
         from lego_scraper.api import serve
 

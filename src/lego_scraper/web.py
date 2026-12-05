@@ -187,6 +187,7 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 .set, .meta, .nego { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; height: 16px; }
 .set b { color: var(--ink); font-weight: 700; }
+.set .theme { color: var(--red); font-weight: 800; margin-right: 6px; }
 .title { margin: 0; font: 600 16px/1.3 var(--body); height: calc(2 * 1.3em);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .prices { display: flex; align-items: baseline; gap: 9px; height: 32px; overflow: hidden; white-space: nowrap; }
@@ -267,7 +268,7 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 """ + _ICONS_JS + r"""
 const VINTED = """ + '"' + VINTED_LOGO + '"' + r""";
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const DEFAULT_FILTERS = { q: "", platform: "all", seen: "all", priceMin: "", priceMax: "", profitMin: "", discountMin: "", sort: "new" };
+const DEFAULT_FILTERS = { q: "", theme: "all", platform: "all", seen: "all", priceMin: "", priceMax: "", profitMin: "", discountMin: "", sort: "new" };
 const saved = (() => { try { return JSON.parse(localStorage.getItem("filters") || "{}"); } catch (e) { return {}; } })();
 const state = { deals: [], lastId: 0, showHidden: false, sound: localStorage.getItem("sound") === "1", unseenTab: 0,
   f: { ...DEFAULT_FILTERS, ...saved }, panelOpen: false };
@@ -320,7 +321,7 @@ function cardHtml(d) {
       <div class="ctl"><span class="seen-tag">${ic("eye")}Déjà vu</span><button class="hide" type="button" data-act="toggle-hide"></button></div>
     </div>
     <div class="body">
-      <div class="set"><b>${esc(set.id || "")}</b>${set.id ? " · " : ""}${esc(set.name || "Set")}</div>
+      <div class="set">${set.theme && set.theme !== "Star Wars" ? `<span class="theme">${esc(set.theme)}</span>` : ""}<b>${esc(set.id || "")}</b>${set.id ? " · " : ""}${esc(set.name || "Set")}</div>
       <h2 class="title" title="${esc(l.title)}">${esc(l.title)}</h2>
       <div class="prices"><span class="price">${eur(l.price)}</span>
         ${d.reference_price ? `<span class="ref">${eur(d.reference_price)}</span>` : ""}
@@ -354,7 +355,7 @@ function patch(el, d) {
 function activeFilters() {
   const f = state.f;
   return ["q", "priceMin", "priceMax", "profitMin", "discountMin"].filter(k => String(f[k]).trim() !== "").length
-    + (f.platform !== "all") + (f.seen !== "all");
+    + (f.platform !== "all") + (f.seen !== "all") + (f.theme !== "all");
 }
 
 function visible() {
@@ -364,6 +365,7 @@ function visible() {
     const l = d.listing || {};
     if (state.showHidden ? !d.hidden : d.hidden) return false;
     if (f.platform !== "all" && l.platform !== f.platform) return false;
+    if (f.theme !== "all" && (d.set?.theme || "Star Wars") !== f.theme) return false;
     if (f.seen === "unseen" && d.seen) return false;
     if (f.seen === "seen" && !d.seen) return false;
     if (pMin != null && !(l.price >= pMin)) return false;
@@ -511,6 +513,9 @@ fwrap.innerHTML = `
   <div class="panel" id="panel" hidden role="dialog" aria-label="Filtres">
     <h3>Filtrer et trier</h3>
     <div class="f"><label for="f-q">Recherche</label><input id="f-q" type="search" placeholder="Titre ou numéro de set" autocomplete="off"></div>
+    <div class="f"><label for="f-theme">Série</label><select id="f-theme">
+      <option value="all">Toutes les séries</option><option>Star Wars</option><option>Harry Potter</option>
+      <option>Icons</option><option>Ideas</option><option>Botanicals</option></select></div>
     <div class="f"><label for="f-sort">Trier par</label><select id="f-sort">${SORTS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
     <div class="f"><span class="lbl">Prix de l'annonce</span><div class="two">
       <input id="f-priceMin" type="number" inputmode="decimal" min="0" placeholder="Min €" aria-label="Prix minimum">
@@ -528,7 +533,7 @@ fwrap.innerHTML = `
 const panel = fwrap.querySelector("#panel"), fbtn = fwrap.querySelector("#fbtn");
 
 function syncPanel() {
-  for (const k of ["q", "priceMin", "priceMax", "profitMin", "discountMin", "sort"]) {
+  for (const k of ["q", "theme", "priceMin", "priceMax", "profitMin", "discountMin", "sort"]) {
     const el = panel.querySelector(`#f-${k}`);
     if (document.activeElement !== el) el.value = state.f[k];
   }
@@ -693,7 +698,7 @@ textarea { min-height: 70px; resize: vertical; }
   <nav class="toc" id="toc" aria-label="Sections"></nav>
   <div>
     <h1>Réglages du bot</h1>
-    <p class="lead">Chaque changement est vérifié, enregistré dans config.yaml (l'ancienne version reste en config.yaml.bak), puis le bot redémarre tout seul. Les liens Discord restent dans le fichier .env.</p>
+    <p class="lead">Chaque changement est vérifié, enregistré dans config.yaml (l'ancienne version reste en config.yaml.bak), puis le bot redémarre tout seul.</p>
     <form id="form" novalidate></form>
   </div>
 </main>
@@ -723,6 +728,7 @@ const SECTIONS = [
     ["filters.discount.basis", "Prix de référence", "select", "", [["retail", "Prix neuf"], ["market", "Médiane du marché"], ["best", "Le plus favorable"]]],
     ["filters.discount.include_fees", "Compter les frais acheteur", "bool", "Compare le prix que tu paies vraiment."],
     ["filters.discount.enabled", "Filtrer par remise", "bool"],
+    ["filters.price_drop_min_pct", "Réafficher si le prix baisse de", "pct", "Une annonce déjà affichée revient en haut si son prix baisse d'au moins ce pourcentage."],
   ]],
   ["mots", "Mots interdits", "Une annonce qui contient un de ces mots est rejetée. Touche un mot pour le désactiver.", [
     ["filters.banned_words", "Rejeter les annonces douteuses", "bool", "Incomplet, boîte vide, custom, lot, figurine seule..."],
@@ -751,7 +757,7 @@ const SECTIONS = [
   ]],
   ["vinted", "Vinted", "", [
     ["platforms.vinted.enabled", "Activé", "bool"],
-    ["platforms.vinted.searches", "Recherches", "lines", "Une recherche par ligne."],
+    ["platforms.vinted.searches", "Recherches", "lines", "Une recherche par ligne. Une par série suivie : star wars, harry potter, icons, ideas, botanical."],
     ["platforms.vinted.allowed_conditions", "États acceptés", "conditions"],
     ["platforms.vinted.domain", "Site", "text"],
   ]],
@@ -770,13 +776,6 @@ const SECTIONS = [
     ["scan.deep_pages", "Pages en plus", "ints", "Ex : 2, 3"],
     ["scan.backoff_start", "Pause après une erreur", "sec"],
     ["scan.backoff_max", "Pause maximum après erreurs", "sec"],
-  ]],
-  ["discord", "Discord", "Facultatif : le site suffit.", [
-    ["notifications.username", "Nom du bot", "text"],
-    ["notifications.avatar_url", "Image du bot (lien)", "opttext"],
-    ["notifications.rejects", "Annonces rejetées", "select", "", [["off", "Ne rien envoyer"], ["each", "Un message par rejet"], ["digest", "Un résumé"]]],
-    ["notifications.digest_minutes", "Résumé toutes les", "int", "En minutes."],
-    ["notifications.price_drop_min_pct", "Réalerter si le prix baisse de", "pct"],
   ]],
 ];
 const FIELDS = SECTIONS.flatMap(([, , , f]) => f);

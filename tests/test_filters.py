@@ -17,6 +17,7 @@ OK = [
     ("LEGO Star Wars 75050 B-Wing - NEUF scellé", "No missing pieces, sealed"),
     ("Lego star wars 75373-1 ambush on mandalore battle pack", ""),
     ("Lego Star Wars 75300 avec ses figurines", "Complet avec toutes les figurines"),
+    ("Lego Ideas 21337 neuf", "Jamais monté, boîte scellée"),
 ]
 
 BAD = [
@@ -41,6 +42,8 @@ BAD = [
     ("Lego 75192", "Scatola vuota", "scatola vuota"),
     ("Figurine Lego Star Wars Dark Malak 75379", "", "figurine"),
     ("Lego figurine Mandalorien 75319", "", "figurine"),
+    ("Lego 21338 Maison en A - Entièrement démonté", "", "demonte"),
+    ("Lego 75192", "Déjà monté une fois puis rangé", "deja monte"),
 ]
 
 

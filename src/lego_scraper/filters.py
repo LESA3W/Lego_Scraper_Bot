@@ -74,6 +74,10 @@ BANNED_PHRASES = [
     "figurine seule", "figurines seules", "figurine uniquement", "minifig seule",
     "minifig uniquement", "minifigs seules", "que la figurine", "seulement la figurine",
     "seulement figurine", "sticker seul", "stickers seuls", "planche autocollant",
+    # Already built: not new, whatever condition the seller ticked
+    "demonte", "demontee", "demontes", "deja monte", "deja montee", "deja construit",
+    "monte une fois", "construit une fois", "assembled once", "built once", "zerlegt",
+    "bereits aufgebaut",
     # Damaged
     "abime", "abimee", "abimes", "endommage", "endommagee", "casse", "cassee", "casses",
     "defectueux", "defectueuse",

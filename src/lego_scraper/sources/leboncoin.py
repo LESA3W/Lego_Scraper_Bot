@@ -126,7 +126,7 @@ class LeboncoinSource:
         self.profile_dir = Path(profile_dir)
         self.shippable_only = shippable_only
         self.captcha_timeout = captcha_timeout
-        self.on_captcha = on_captcha  # async callback, e.g. to ping Discord
+        self.on_captcha = on_captcha  # optional async callback when a CAPTCHA shows up
         self._pw = None
         self._context = None
         self._page = None

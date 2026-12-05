@@ -35,7 +35,7 @@ def verdict_json(v: Verdict) -> dict:
         "set": None if match is None else {
             "id": match.set.id, "name": match.set.name,
             "retail_price": match.set.retail_price, "ambiguous": match.ambiguous,
-            "link": match.set.link,
+            "link": match.set.link, "theme": match.set.theme,
         },
         "reference_price": v.reference_price,
         "reference_label": v.reference_label,

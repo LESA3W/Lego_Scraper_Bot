@@ -1,52 +1,26 @@
 # Lego Scraper Bot
 
 > Bot that continuously scans **Vinted** and **LeBonCoin** for underpriced
-> Lego sets while filtering out scams. Shows the deals live on its own
-> website and optionally in Discord: matched set, discount, negotiation
-> target and resale profit.
+> Lego sets (Star Wars, Harry Potter, Icons, Ideas, Botanicals) while
+> filtering out scams. Shows the deals live on its own website: matched set,
+> discount, negotiation target and resale profit.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![Tests](https://img.shields.io/badge/tests-103%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-106%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-PolyForm--NC--1.0.0-orange)
 
 ## Demo
 
-What a deal alert looks like in Discord:
+The deals site, served by the bot itself (French interface):
 
-<table>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/notification-leboncoin.png" alt="LeBonCoin deal alert"></td>
-    <td width="50%" align="center"><img src="docs/screenshots/notification-vinted.png" alt="Vinted deal alert"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>LeBonCoin</b> · Luke Skywalker's Landspeeder · 36% off</sub></td>
-    <td align="center"><sub><b>Vinted</b> · AT-AT UCS · 41% off</sub></td>
-  </tr>
-</table>
+<img src="docs/screenshots/deals-site.png" alt="Deals site: cards with price, discount, negotiation target and resale profit">
 
-Each platform posts deals to one channel and a periodic summary of rejected
-listings to a second one, so you can see what the filters are throwing away:
+Every option can be changed from the settings page, which validates the
+values, saves `config.yaml` and restarts the bot:
 
-<table>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/channel-leboncoin.png" alt="LeBonCoin deals channel"></td>
-    <td width="50%" align="center"><img src="docs/screenshots/channel-vinted.png" alt="Vinted deals channel"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>#le-bon-coin</b> · accepted listings</sub></td>
-    <td align="center"><sub><b>#vinted</b> · accepted listings</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/channel-leboncoin-rejects.png" alt="LeBonCoin rejects channel"></td>
-    <td width="50%" align="center"><img src="docs/screenshots/channel-vinted-rejects.png" alt="Vinted rejects channel"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>#le-bon-coin-rejects</b> · filter tuning</sub></td>
-    <td align="center"><sub><b>#vinted-rejects</b> · filter tuning</sub></td>
-  </tr>
-</table>
+<img src="docs/screenshots/settings-page.png" alt="Settings page">
 
-<sub>Screenshots from v1. v2 keeps the same embed layout in English. Rejects now arrive as a digest by default.</sub>
+<sub>Demo data, without listing photos.</sub>
 
 ## Why
 
@@ -55,8 +29,8 @@ have no idea what their set is worth, while collectors hunt for discounts
 across **Vinted** and **LeBonCoin**.
 
 The bot scans both platforms around the clock, identifies the exact set in
-each listing against a reference database of 742 Lego Star Wars sets
-(prices refreshed weekly from Avenue de la Brique) and posts only the real
+each listing against a reference database of 1,377 sets from five themes
+(prices refreshed weekly from Avenue de la Brique) and shows only the real
 deals. Just as important is what it refuses to post:
 empty boxes, incomplete sets, custom builds, bulk lots, minifigures sold as
 if they were the full set and discounts so steep they are almost certainly
@@ -81,17 +55,15 @@ flowchart LR
         F2[Full description · seller rating]
     end
 
-    DB[(SQLite<br/>seen listings · price history)]
-    N[Discord notifier<br/>rate-limit aware queue]
+    DB[(SQLite<br/>seen listings · price history · deals)]
+    W[Deals site<br/>live page · settings]
 
     V --> ID
     L --> ID
     ID --> F1 -->|needs details| D --> F2
-    F1 -->|decided| N
-    F2 --> N
-    F1 <--> DB
-    N --> C1[#deals]
-    N --> C2[#rejects digest]
+    F1 -->|decided| DB
+    F2 --> DB
+    DB --> W
 ```
 
 - **Two-pass analysis.** Everything that can be decided from search results
@@ -111,10 +83,13 @@ flowchart LR
   si achat en lot" do not reject a good listing. BrickLink minifigure codes
   in a title ("sw1138") flag a figure sold on its own.
 - **Too good to be true.** A discount above a plausible ceiling is rejected
-  as a likely scam instead of being posted as a deal. The ceiling drops as
+  as a likely scam instead of being shown as a deal. The ceiling drops as
   the set gets more expensive: 80% by default, 65% from 150 € and 50% from
   400 €. Seen live: a 999.99 € Death Star UCS listed at 298 €.
-- **Negotiation target.** Every alert says what to offer and where to open.
+- **Free and donated sets.** A set given away (0 €, Vinted's 1 € floor, or
+  "don", "gratuit", "à donner" in the title) skips every price rule but must
+  still be the right set, new, without junk words.
+- **Negotiation target.** Every deal says what to offer and where to open.
   The estimate starts from a platform baseline and moves with what the bot
   can observe: "prix ferme" or "à débattre" in the text, a seller in a
   hurry, how long the listing has been online, a price already dropped,
@@ -124,16 +99,18 @@ flowchart LR
   after Vinted's buyer protection fee (computed exactly: 0.70 € + 5%) and
   shipping. The resale price is the market median the bot has observed when
   it has enough data, otherwise 90% of the reference price. Set
-  `deal.min_profit` to only be alerted above a given profit.
-- **Reference price.** Retail price by default. The bot also records every
-  comparable price it sees, so after a while it can compare against the
-  **market median** of the last 60 days instead (`basis: market`).
+  `deal.min_profit` to only see deals above a given profit.
+- **Reference price.** The lowest current price on Avenue de la Brique, the
+  French Lego price comparator: the best shop price for a set still on sale,
+  the going rate for a retired one. Refreshed weekly. The bot also records
+  every comparable price it sees, so after a while it can compare against
+  the **market median** of the last 60 days instead (`basis: market`).
 - **Seller checks.** Minimum rating and number of reviews, optional
   rejection of professional sellers.
-- **Price drops.** A listing that was already posted is posted again only if
-  its price drops by at least 5%.
+- **Price drops.** A listing already shown comes back only if its price
+  drops by at least 5%.
 - **First run is silent.** The first cycle records what is already online
-  without alerting, so you do not get 96 notifications on startup.
+  without showing it, so the site does not fill with old listings.
 
 ## Quick start
 
@@ -146,12 +123,10 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -e .
 
 cp config.example.yaml config.yaml
-cp .env.example .env               # paste your Discord webhook URLs here
 
-lego-scraper check-config          # validates config.yaml and lists missing webhooks
-lego-scraper once --dry-run        # one scan, alerts printed in the console
-lego-scraper test-webhook          # sends a test message to each configured webhook
-lego-scraper run                   # scan forever
+lego-scraper check-config          # validates config.yaml
+lego-scraper once --dry-run        # one scan, deals printed in the console
+lego-scraper run                   # scan forever, deals on http://127.0.0.1:8091
 ```
 
 LeBonCoin is optional and needs a browser:
@@ -163,8 +138,7 @@ playwright install chromium
 
 Then set `platforms.leboncoin.enabled: true`. A Chromium window opens with
 its own profile kept in `.browser/`. If LeBonCoin shows a CAPTCHA, the bot
-pauses, pings your rejects channel and waits for you to solve it in that
-window. The bot does not try to solve it itself.
+pauses and waits for you to solve it in that window. The bot does not try to solve it itself.
 
 ## Commands
 
@@ -172,7 +146,6 @@ window. The bot does not try to solve it itself.
 |---|---|
 | `lego-scraper run` | Scan all enabled platforms forever |
 | `lego-scraper once` | Run a single cycle (useful with `--dry-run`) |
-| `lego-scraper test-webhook` | Post a test message to every configured webhook |
 | `lego-scraper stats --days 7` | Accepted and rejected counts, top rejection reasons |
 | `lego-scraper check-config` | Validate the configuration |
 | `lego-scraper api` | Serve the local JSON API on port 8091 |
@@ -183,8 +156,7 @@ window. The bot does not try to solve it itself.
 ## Deals website
 
 `lego-scraper run` also serves a live page of the deals at
-`http://127.0.0.1:8091`. Discord becomes optional: leave the webhooks empty
-and use the page instead.
+`http://127.0.0.1:8091`. It is the bot's only output.
 
 - Every deal as a card of the same size: photo cropped to a fixed frame, set,
   price against the reference price, the negotiation target and the profit
@@ -193,7 +165,8 @@ and use the page instead.
   you opened turns grey and is labeled "Déjà vu". Any card can be hidden.
 - New deals appear by themselves within 15 seconds, with an optional sound
   and a counter in the tab title.
-- Filter by platform, sort by newest or best profit. Light and dark mode,
+- Filters: theme, search, price range, minimum profit and discount, platform,
+  seen or not. Sort by newest, profit, discount or price. Light and dark mode,
   readable on a phone.
 - A settings page (`/reglages`) for every option, including a minimum listing
   price and the built-in banned words (each one can be switched off). It edits
@@ -203,8 +176,7 @@ and use the page instead.
 The interface is in French, like the sites it watches.
 
 To open it from your phone, keep `host: 127.0.0.1` and publish the port on
-your private network, for example with `tailscale serve --bg 8091`. Deals
-posted before the page existed are shown with the details the database kept.
+your private network, for example with `tailscale serve --bg 8091`.
 
 ## JSON API
 
@@ -224,23 +196,13 @@ lego-scraper api                      # http://127.0.0.1:8091
 curl "http://127.0.0.1:8091/vinted/deals?q=lego+star+wars"
 ```
 
-The `/vinted` endpoints are read-only: they never post to Discord and never
-mark a listing as seen, so `lego-scraper api` can run next to the bot. `enrich` is how many listing pages it may open
+The `/vinted` endpoints are read-only: they never mark a listing as seen, so `lego-scraper api` can run next to the bot. `enrich` is how many listing pages it may open
 to check descriptions and sellers (40 at most). Use `--host 0.0.0.0` to reach
 it from another machine.
 
 ## Configuration
 
-Secrets go in `.env`:
-
-```
-DISCORD_WEBHOOK_VINTED=
-DISCORD_WEBHOOK_VINTED_REJECTS=
-DISCORD_WEBHOOK_LEBONCOIN=
-DISCORD_WEBHOOK_LEBONCOIN_REJECTS=
-```
-
-Everything else is in `config.yaml`. See
+Everything is in `config.yaml`, also editable from the settings page. See
 [`config.example.yaml`](config.example.yaml) for every option with its
 default. The schema is strict: an unknown or misspelled key stops the bot at
 startup instead of being silently ignored.
@@ -252,8 +214,8 @@ startup instead of being silently ignored.
 | `filters.discount.basis` | retail | `retail`, `market` (median seen by the bot) or `best` |
 | `filters.discount.include_fees` | true | Use the price the buyer pays (Vinted protection fee) |
 | `filters.seller.min_rating` / `min_reviews` | 4.0 / 3 | Seller quality bar |
-| `notifications.rejects` | digest | `off`, `each` or `digest` |
-| `platforms.*.searches` | lego star wars | One or more search queries |
+| `filters.min_price` | none | Reject listings under this price (free ones excepted) |
+| `platforms.*.searches` | one per theme | One or more search queries |
 | `platforms.*.allowed_conditions` | new only | `new_with_tags`, `new_without_tags`, `new`, `very_good`... |
 
 ## Project layout
@@ -262,17 +224,17 @@ startup instead of being silently ignored.
 src/lego_scraper/
 ├── cli.py          commands
 ├── api.py          deals website server and JSON API
-├── web.py          the deals page
+├── web.py          the deals and settings pages
+├── refresh.py      reference prices from Avenue de la Brique
 ├── engine.py       scan loop, one asyncio task per platform
 ├── analyzer.py     two-pass decision logic
 ├── catalog.py      reference set database and set-number extraction
 ├── filters.py      multilingual scam and junk detection
 ├── store.py        SQLite state and price history
-├── notifier.py     Discord embeds and rate-limited delivery
 ├── config.py       strict config schema
 └── sources/        vinted.py, leboncoin.py
-tests/              103 tests, real listing titles as fixtures
-data/legos.json     reference database (742 sets, refreshed weekly)
+tests/              106 tests, real listing titles as fixtures
+data/legos.json     reference database (1,377 sets, refreshed weekly)
 ```
 
 ## Development
@@ -291,8 +253,10 @@ ruff check src tests
   Server Components flight. v2 reads that flight (28% lighter than the
   page, plain JSON) with the full page as a fallback. No browser, no token,
   an honest User-Agent.
-- Every alert carries a negotiation target and the resale profit with and
+- Every deal carries a negotiation target and the resale profit with and
   without negotiation.
+- A live deals website with settings replaces the Discord channels.
+- Five themes instead of Star Wars only, with prices kept current.
 - One process runs both platforms concurrently instead of two copies of the
   same loop.
 - Detail pages are loaded for a handful of candidates instead of every
@@ -301,10 +265,8 @@ ruff check src tests
   "achat en lot". It now understands five more languages.
 - SQLite replaces `seen.json`, which was rewritten in full after every
   listing and never pruned.
-- Discord rate limits are respected. Rejected listings come as a digest
-  instead of one message each.
 - A set with no reference price no longer crashes the whole cycle.
-- 103 tests, strict config, a real CLI, a deals website and a local JSON API.
+- 106 tests, strict config, a real CLI, a deals website and a local JSON API.
 
 ## Learnings
 
@@ -323,8 +285,9 @@ ruff check src tests
 
 ## Limitations & roadmap
 
-- The reference database covers Star Wars only. Its prices are the lowest
-  current price on Avenue de la Brique, refreshed weekly (`lego-scraper update-catalog`).
+- The reference database covers Star Wars, Harry Potter, Icons, Ideas and
+  Botanicals. Its prices are the lowest current price on Avenue de la Brique,
+  refreshed weekly (`lego-scraper update-catalog`).
 - The LeBonCoin source was ported to the new architecture but needs a human
   for CAPTCHAs and was not re-tested live during the v2 rewrite.
 - Vinted's page structure can change at any time. The parser fails loudly

@@ -1,4 +1,4 @@
-"""Configuration: tuning lives in ``config.yaml``, secrets (webhook URLs) in ``.env``.
+"""Configuration: everything lives in ``config.yaml`` (editable from the settings page).
 
 The schema is strict (unknown keys are errors) so a typo fails at startup
 instead of silently disabling a filter in the middle of the night.
@@ -6,7 +6,6 @@ instead of silently disabling a filter in the middle of the night.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Literal
 
@@ -65,6 +64,8 @@ class FiltersConfig(_Strict):
     ignored_banned_words: list[str] = Field(
         default_factory=list, description="Built-in banned words to switch off")
     multiple_sets: Literal["reject", "best"] = "reject"
+    price_drop_min_pct: float = Field(
+        5.0, ge=0, description="Show an already shown listing again if its price drops this much")
     discount: DiscountConfig = Field(default_factory=DiscountConfig)
     market: MarketConfig = Field(default_factory=MarketConfig)
     seller: SellerConfig = Field(default_factory=SellerConfig)
@@ -88,20 +89,15 @@ class DealConfig(_Strict):
     min_profit: float | None = Field(None, description="Only alert above this negotiated profit")
 
 
-class NotificationsConfig(_Strict):
-    username: str = "Lego Scraper"
-    avatar_url: str | None = None
-    rejects: Literal["off", "each", "digest"] = "digest"
-    digest_minutes: int = Field(60, ge=5)
-    price_drop_min_pct: float = Field(5.0, ge=0)
+# One search per watched theme (the catalog holds the same themes).
+DEFAULT_SEARCHES = ("lego star wars", "lego harry potter", "lego icons", "lego ideas",
+                    "lego botanical")
 
 
 class PlatformConfig(_Strict):
     enabled: bool = False
-    searches: list[str] = Field(default_factory=lambda: ["lego star wars"])
+    searches: list[str] = Field(default_factory=lambda: list(DEFAULT_SEARCHES))
     allowed_conditions: list[Condition] = Field(default_factory=list)
-    webhook: str | None = None
-    rejects_webhook: str | None = None
 
 
 class VintedConfig(PlatformConfig):
@@ -138,7 +134,6 @@ class AppConfig(_Strict):
     web: WebConfig = Field(default_factory=WebConfig)
     scan: ScanConfig = Field(default_factory=ScanConfig)
     filters: FiltersConfig = Field(default_factory=FiltersConfig)
-    notifications: NotificationsConfig = Field(default_factory=NotificationsConfig)
     deal: DealConfig = Field(default_factory=DealConfig)
     platforms: PlatformsConfig = Field(default_factory=PlatformsConfig)
     paths: PathsConfig = Field(default_factory=PathsConfig)
@@ -164,21 +159,19 @@ class AppConfig(_Strict):
         return getattr(self.platforms, name)
 
 
-ENV_WEBHOOKS = {
-    ("vinted", "deals"): "DISCORD_WEBHOOK_VINTED",
-    ("vinted", "rejects"): "DISCORD_WEBHOOK_VINTED_REJECTS",
-    ("leboncoin", "deals"): "DISCORD_WEBHOOK_LEBONCOIN",
-    ("leboncoin", "rejects"): "DISCORD_WEBHOOK_LEBONCOIN_REJECTS",
-}
-
-
-def webhook_for(config: AppConfig, platform: str, kind: Literal["deals", "rejects"]) -> str | None:
-    """Webhook URL for a platform channel: environment first, then config.yaml."""
-    env_value = os.environ.get(ENV_WEBHOOKS[(platform, kind)], "").strip()
-    if env_value:
-        return env_value
-    p = config.platform(platform)
-    return p.webhook if kind == "deals" else p.rejects_webhook
+def migrate(raw: dict) -> dict:
+    """Accept config files written before Discord was dropped (v2.9): the Discord settings
+    are removed and the price drop threshold moves to ``filters``."""
+    notifications = raw.pop("notifications", None)
+    if isinstance(notifications, dict) and "price_drop_min_pct" in notifications:
+        filters = raw.setdefault("filters", {}) or {}
+        raw["filters"] = filters
+        filters.setdefault("price_drop_min_pct", notifications["price_drop_min_pct"])
+    for platform in (raw.get("platforms") or {}).values():
+        if isinstance(platform, dict):
+            platform.pop("webhook", None)
+            platform.pop("rejects_webhook", None)
+    return raw
 
 
 class ConfigError(Exception):
@@ -192,7 +185,7 @@ def load_config(path: Path | str = "config.yaml", env_file: Path | str | None = 
             f"Config file not found: {path}\nCopy config.example.yaml to config.yaml first."
         )
     load_dotenv(env_file or path.parent / ".env", override=False)
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    raw = migrate(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
     try:
         config = AppConfig.model_validate(raw)
     except ValidationError as e:
@@ -208,7 +201,7 @@ def save_config(raw: dict, path: Path) -> AppConfig:
     Raises ConfigError without touching the file if the new settings are invalid.
     """
     try:
-        config = AppConfig.model_validate(raw)
+        config = AppConfig.model_validate(migrate(raw))
     except ValidationError as e:
         problems = "; ".join(
             f"{'.'.join(str(x) for x in err['loc'])}: {err['msg']}" for err in e.errors())
@@ -216,7 +209,7 @@ def save_config(raw: dict, path: Path) -> AppConfig:
     path = Path(path)
     data = config.model_dump(mode="json")
     text = ("# Saved from the settings page. The previous version is in "
-            f"{path.name}.bak\n# Webhook URLs stay in .env.\n\n"
+            f"{path.name}.bak\n\n"
             + yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
     if path.exists():
         path.with_name(path.name + ".bak").write_text(path.read_text(encoding="utf-8"),

@@ -1,6 +1,6 @@
 """Refresh the reference catalog from Avenue de la Brique, the French Lego price comparator.
 
-One page lists every Lego Star Wars set with its product link and its lowest current
+One page per theme lists every set with its product link and its lowest current
 price ("à partir de"). That price is the right reference for a reseller: for a set
 still on sale it is the best shop price, for a retired set it is what it sells for
 now. Existing sets keep their name and keywords; new sets are added.
@@ -22,7 +22,17 @@ from lego_scraper import __version__
 
 log = logging.getLogger("catalog")
 
-LIST_URL = "https://www.avenuedelabrique.com/tous-les-lego-star-wars/c29"
+# (theme shown on the site, list page). A set listed in two themes gets the first one.
+THEMES = (
+    ("Star Wars", "https://www.avenuedelabrique.com/tous-les-lego-star-wars/c29"),
+    ("Harry Potter", "https://www.avenuedelabrique.com/tous-les-lego-harry-potter/c57"),
+    ("Ideas", "https://www.avenuedelabrique.com/tous-les-lego-ideas/c14"),
+    ("Botanicals", "https://www.avenuedelabrique.com/tous-les-lego-botanicals/c103"),
+    ("Icons", "https://www.avenuedelabrique.com/tous-les-lego-modular-buildings-collection/c96"),
+    # Last: Icons also lists many Star Wars, Ideas and Botanicals sets.
+    ("Icons", "https://www.avenuedelabrique.com/tous-les-lego-icons/c95"),
+)
+LIST_URL = THEMES[0][1]
 BASE_URL = "https://www.avenuedelabrique.com"
 USER_AGENT = f"lego-scraper-bot/{__version__} (+https://github.com/lesa3w/Lego_Scraper_Bot)"
 MAX_AGE_DAYS = 7
@@ -93,14 +103,24 @@ class RefreshReport:
                 f"{self.unchanged} unchanged")
 
 
-def merge(catalog: dict, listed: list[ListedSet]) -> RefreshReport:
-    """Update ``catalog`` (the legos.json mapping) in place."""
-    report = RefreshReport(listed=len(listed))
+def merge(catalog: dict, listed: list[ListedSet], theme: str = "Star Wars",
+          report: RefreshReport | None = None, done: set[str] | None = None) -> RefreshReport:
+    """Update ``catalog`` (the legos.json mapping) in place.
+
+    ``done`` holds the sets already merged in this refresh (from an earlier theme).
+    """
+    report = report or RefreshReport()
+    done = set() if done is None else done
     for s in listed:
+        if s.id in done:
+            continue
+        done.add(s.id)
+        report.listed += 1
         entry = catalog.get(s.id)
         if entry is None:
             catalog[s.id] = {
                 "name": s.name_en,
+                "theme": theme,
                 "original-link": s.link,
                 "price_ref": s.price,
                 "keywords": [w for w in ("lego", s.id, s.name_fr.lower()) if w],
@@ -108,6 +128,9 @@ def merge(catalog: dict, listed: list[ListedSet]) -> RefreshReport:
             report.added += 1
             continue
         changed = False
+        if entry.get("theme") != theme:
+            entry["theme"] = theme
+            changed = True
         if s.price is not None and entry.get("price_ref") != s.price:
             entry["price_ref"] = s.price
             changed = True
@@ -122,16 +145,25 @@ def merge(catalog: dict, listed: list[ListedSet]) -> RefreshReport:
 
 
 def refresh_catalog(path: Path, timeout: float = 60.0) -> RefreshReport:
-    """Download the list page and rewrite ``path``. Raises on network or parsing failure."""
-    r = httpx.get(LIST_URL, headers={"User-Agent": USER_AGENT, "Accept-Language": "fr-FR"},
-                  timeout=timeout, follow_redirects=True)
-    r.raise_for_status()
-    listed = parse_list_page(decode(r.content))
-    if len(listed) < 100:  # the page layout changed: do not wipe anything
-        raise ValueError(f"only {len(listed)} sets parsed from {LIST_URL}, layout changed?")
+    """Download every theme page and rewrite ``path``. Raises on network or parsing failure,
+    before writing anything."""
+    pages: list[tuple[str, list[ListedSet]]] = []
+    with httpx.Client(headers={"User-Agent": USER_AGENT, "Accept-Language": "fr-FR"},
+                      timeout=timeout, follow_redirects=True) as client:
+        for i, (theme, url) in enumerate(THEMES):
+            if i:
+                time.sleep(2)  # one page every couple of seconds, once a week
+            r = client.get(url)
+            r.raise_for_status()
+            listed = parse_list_page(decode(r.content))
+            if len(listed) < 10:  # the page layout changed: do not wipe anything
+                raise ValueError(f"only {len(listed)} sets parsed from {url}, layout changed?")
+            pages.append((theme, listed))
     path = Path(path)
     catalog = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    report = merge(catalog, listed)
+    report, done = RefreshReport(), set()
+    for theme, listed in pages:
+        merge(catalog, listed, theme, report, done)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(catalog, ensure_ascii=False, indent=4), encoding="utf-8")
     tmp.replace(path)

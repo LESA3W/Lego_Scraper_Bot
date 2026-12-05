@@ -1,4 +1,4 @@
-# Copy to config.yaml and adjust. Webhook URLs go in .env, not here.
+# Copy to config.yaml and adjust, or change everything from the settings page of the site.
 # Every key is optional; the values below are the defaults.
 
 web:                         # deals website, served by `lego-scraper run`
@@ -23,6 +23,7 @@ filters:
   extra_banned_words: []     # your own words, e.g. ["polybag"]
   ignored_banned_words: []   # built-in words to switch off, e.g. ["custom"]
   multiple_sets: reject      # 3+ set numbers in one listing: "reject" (bulk lot) or "best"
+  price_drop_min_pct: 5      # show an already shown listing again if its price drops this much
 
   discount:
     enabled: true
@@ -53,25 +54,18 @@ deal:                        # negotiation target and resale profit shown on eve
   retail_resale_pct: 90      # without market data, expect this % of the reference price
   resale_fee_pct: 0          # seller fees when you resell (Vinted: none)
   resale_shipping_cost: 0    # paid by your buyer on Vinted
-  min_profit: null           # e.g. 10: only alert when the negotiated profit is at least 10 €
-
-notifications:
-  username: Lego Scraper
-  avatar_url: null
-  rejects: digest            # off | each (one message per rejected listing) | digest
-  digest_minutes: 60
-  price_drop_min_pct: 5      # re-alert on an already posted listing only if it drops this much
+  min_profit: null           # e.g. 10: only show deals with a negotiated profit of at least 10 €
 
 platforms:
   vinted:
     enabled: true
     domain: www.vinted.fr
-    searches: ["lego star wars"]
+    searches: ["lego star wars", "lego harry potter", "lego icons", "lego ideas", "lego botanical"]
     allowed_conditions: [new_with_tags, new_without_tags]
 
   leboncoin:
     enabled: false           # needs: pip install -e .[leboncoin] && playwright install chromium
-    searches: ["lego star wars"]
+    searches: ["lego star wars", "lego harry potter", "lego icons", "lego ideas", "lego botanical"]
     allowed_conditions: [new]
     shippable_only: true
     profile_dir: .browser/leboncoin

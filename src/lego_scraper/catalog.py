@@ -67,6 +67,7 @@ class LegoCatalog:
                 retail_price=float(price) if price else None,
                 link=entry.get("original-link"),
                 keywords=tuple(entry.get("keywords") or ()),
+                theme=entry.get("theme") or "Star Wars",
             )
         return cls(sets)
 

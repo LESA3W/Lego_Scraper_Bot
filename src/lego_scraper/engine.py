@@ -1,4 +1,4 @@
-"""Scan loop: one asyncio task per platform, sharing the store and the notifier."""
+"""Scan loop: one asyncio task per platform. Deals go to the store, which the site reads."""
 
 from __future__ import annotations
 
@@ -6,14 +6,13 @@ import asyncio
 import contextlib
 import logging
 import random
-import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from lego_scraper.analyzer import Analyzer
-from lego_scraper.config import AppConfig, webhook_for
+from lego_scraper.config import AppConfig
 from lego_scraper.deal import estimate_negotiation, estimate_profit, listing_age_days
 from lego_scraper.models import Listing, Verdict
-from lego_scraper.notifier import deal_embed, digest_embed, reject_embed
 from lego_scraper.serialize import verdict_json
 from lego_scraper.sources import RateLimited, Source, SourceError
 from lego_scraper.store import SeenListing, Store
@@ -38,19 +37,16 @@ class CycleReport:
 
 class PlatformRunner:
     def __init__(self, platform: str, source: Source, analyzer: Analyzer, store: Store,
-                 notifier, config: AppConfig, *, silent_warmup: bool = True):
+                 config: AppConfig, *, silent_warmup: bool = True,
+                 on_deal: Callable[[Verdict], None] | None = None):
         self.platform = platform
         self.source = source
         self.analyzer = analyzer
         self.store = store
-        self.notifier = notifier
         self.config = config
+        self.on_deal = on_deal  # e.g. print deals in the console for --dry-run
         self.log = logging.getLogger(platform)
-        self.deals_webhook = webhook_for(config, platform, "deals")
-        self.rejects_webhook = webhook_for(config, platform, "rejects")
         self.warming_up = silent_warmup and not self._has_history()
-        self._digest: list[Verdict] = []
-        self._digest_started = time.monotonic()
 
     def _has_history(self) -> bool:
         row = self.store.db.execute(
@@ -84,10 +80,8 @@ class PlatformRunner:
                 delay = backoff
                 self.log.exception("Unexpected error, retrying in %ss", backoff)
                 backoff = min(backoff * 2, scan.backoff_max)
-            await self._maybe_flush_digest()
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=delay)
-        await self._maybe_flush_digest(force=True)
 
     async def run_cycle(self, cycle: int = 1) -> CycleReport:
         scan = self.config.scan
@@ -172,7 +166,7 @@ class PlatformRunner:
         notify = v.accepted and not warmup
         if notify and notified_price is not None:
             drop = 100 * (1 - li.price / notified_price)
-            notify = drop >= self.config.notifications.price_drop_min_pct
+            notify = drop >= self.config.filters.price_drop_min_pct
 
         self.store.upsert(
             platform=self.platform, listing_id=li.id, title=li.title, url=li.url,
@@ -189,24 +183,10 @@ class PlatformRunner:
                 self.log.info("DEAL %s [%s] %.2f EUR, %s%% off: %s", v.match.set.name,
                               v.match.set.id, li.price, v.discount, li.url)
                 self.store.record_deal(self.platform, li.id, verdict_json(v))
-                await self.notifier.send(self.deals_webhook, deal_embed(v))  # no-op without one
+                if self.on_deal:
+                    self.on_deal(v)
             return
 
         report.rejected += 1
         report.reasons[v.reason or "?"] = report.reasons.get(v.reason or "?", 0) + 1
         self.store.record_event(self.platform, "rejected", v.reason)
-        mode = self.config.notifications.rejects
-        if mode == "each":
-            await self.notifier.send(self.rejects_webhook, reject_embed(v))
-        elif mode == "digest" and v.reason != "no_set_id":
-            self._digest.append(v)
-
-    async def _maybe_flush_digest(self, force: bool = False) -> None:
-        minutes = self.config.notifications.digest_minutes
-        due = time.monotonic() - self._digest_started >= minutes * 60
-        if self._digest and (due or force):
-            await self.notifier.send(self.rejects_webhook,
-                                     digest_embed(self.platform, self._digest, minutes))
-            self._digest = []
-        if due or force:
-            self._digest_started = time.monotonic()
