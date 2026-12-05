@@ -178,6 +178,11 @@ def estimate_profit(v: Verdict, nego: Negotiation, cfg: DealConfig) -> Profit | 
     if v.market_median is not None:
         resale = v.market_median * (1 - cfg.resale_undercut_pct / 100)
         basis = f"market median {v.market_median:.0f} € (n={v.market_samples})"
+    elif lego and lego.retail_price and v.extra.get("theme_ratio"):
+        # What this theme really sells for on the platforms, as a share of the shop price.
+        ratio = v.extra["theme_ratio"]
+        resale = lego.retail_price * ratio * (1 - cfg.resale_undercut_pct / 100)
+        basis = f"{ratio:.0%} of shop price, {lego.theme} median on the platforms"
     elif lego and lego.retail_price:
         resale = lego.retail_price * cfg.retail_resale_pct / 100
         basis = f"{cfg.retail_resale_pct}% of reference price"

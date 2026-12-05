@@ -11,6 +11,9 @@ Two passes, cheapest first:
 
 from __future__ import annotations
 
+import statistics
+import time
+
 from lego_scraper.catalog import LegoCatalog
 from lego_scraper.config import AppConfig, PlatformConfig
 from lego_scraper.deal import is_free
@@ -46,11 +49,36 @@ def max_discount_for(reference: float | None, default_max: int, tiers: dict[int,
     return ceiling
 
 
+THEME_RATIO_MIN_SAMPLES = 20
+THEME_RATIO_TTL = 3600
+
+
 class Analyzer:
     def __init__(self, catalog: LegoCatalog, config: AppConfig, store: Store):
         self.catalog = catalog
         self.config = config
         self.store = store
+        self._ratios: dict[str, float] = {}
+        self._ratios_at = -THEME_RATIO_TTL
+
+    def theme_ratios(self) -> dict[str, float]:
+        """Per theme, the median of (asking price on the platforms / lowest shop price), from
+        the new listings the bot has seen. Icons sells close to the shop price, Ninjago far
+        below it: one fixed percentage for every theme is wrong. Refreshed hourly."""
+        now = time.monotonic()
+        if now - self._ratios_at < THEME_RATIO_TTL:
+            return self._ratios
+        by_theme: dict[str, list[float]] = {}
+        for set_id, price in self.store.latest_prices(self.config.filters.market.window_days):
+            lego = self.catalog.get(set_id)
+            if lego and lego.retail_price and price > 1:
+                ratio = price / lego.retail_price
+                if 0.05 < ratio < 3:
+                    by_theme.setdefault(lego.theme, []).append(ratio)
+        self._ratios = {t: round(statistics.median(r), 3) for t, r in by_theme.items()
+                        if len(r) >= THEME_RATIO_MIN_SAMPLES}
+        self._ratios_at = now
+        return self._ratios
 
     def evaluate(self, listing: Listing) -> Verdict:
         cfg = self.config.filters
@@ -171,6 +199,9 @@ class Analyzer:
         if ref is None and retail is None and market is not None:
             ref, label = market, f"market median (n={n})"
         verdict.reference_price, verdict.reference_label = ref, label
+        ratio = self.theme_ratios().get(match.set.theme)
+        if ratio:
+            verdict.extra["theme_ratio"] = ratio
         if ref:
             verdict.discount = round(100 * (1 - price / ref))
 

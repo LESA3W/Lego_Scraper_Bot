@@ -203,6 +203,17 @@ class Store:
             return None, 0
         return statistics.median(prices), len(prices)
 
+    def latest_prices(self, window_days: int) -> list[tuple[str, float]]:
+        """(set_id, latest asking price) for every listing seen in the window."""
+        since = time.time() - window_days * DAY
+        latest: dict[tuple[str, str], tuple[str, float]] = {}
+        for set_id, platform, listing_id, price in self.db.execute(
+            "SELECT set_id, platform, listing_id, price FROM price_history "
+            "WHERE observed_at>=? ORDER BY observed_at", (since,)
+        ):
+            latest[(platform, listing_id)] = (set_id, price)
+        return list(latest.values())
+
     def record_event(self, platform: str, kind: str, reason: str | None = None) -> None:
         self.db.execute(
             "INSERT INTO events VALUES (?, ?, ?, ?)", (time.time(), platform, kind, reason)

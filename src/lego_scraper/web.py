@@ -312,7 +312,7 @@ function cardHtml(d) {
     : n ? `${ic("tag")}<span>Vise <b>${eur(n.target)}</b> (−${n.pct} %) · ouvre à <b>${eur(n.opening)}</b></span>`
                  : `${ic("tag")}<span>Pas d'estimation de négo</span>`;
   const profit = p
-    ? `<div class="profit" title="Sans négo – avec négo"><small>Bénéfice</small><b>${d.free || p.profit_listed === p.profit_target ? signed(p.profit_target) : `${signed(p.profit_listed)}<span class="to">–</span>${signed(p.profit_target)}`}</b></div>`
+    ? `<div class="profit" title="Sans négo – avec négo, si tu revends ~${eur(Math.round(p.resale))}"><small>Bénéfice${p.resale ? ` · revente ~${eur(Math.round(p.resale))}` : ""}</small><b>${d.free || p.profit_listed === p.profit_target ? signed(p.profit_target) : `${signed(p.profit_listed)}<span class="to">–</span>${signed(p.profit_target)}`}</b></div>`
     : `<div class="profit na"><small>Bénéfice</small><b>-</b></div>`;
   return `
     <div class="photo">${photo}

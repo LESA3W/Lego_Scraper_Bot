@@ -1,3 +1,3 @@
 """Lego Scraper Bot: real-time Lego deal alerts from Vinted and LeBonCoin."""
 
-__version__ = "2.10.0"
+__version__ = "2.11.0"

@@ -110,3 +110,16 @@ def test_free_listings_skip_price_rules_but_not_scam_checks(analyzer, config):
     assert not used.accepted and used.reason == "condition"
     config.filters.free_listings = False
     assert analyzer.evaluate(enriched(price=0.0)).reason == "missing_price"
+
+
+def test_resale_uses_what_the_theme_really_sells_for(analyzer, store, config):
+    from lego_scraper.deal import estimate_negotiation, estimate_profit
+
+    # 20 listings of other sets of the theme, asking 50% of the shop price.
+    for i in range(20):
+        store.record_price("75192", "vinted", f"m{i}", 425.0)
+    v = analyzer.evaluate(enriched(price=10.0))
+    assert v.accepted and v.extra["theme_ratio"] == 0.5
+    profit = estimate_profit(v, estimate_negotiation(v, config.deal, None), config.deal)
+    assert profit.resale == round(39.99 * 0.5 * 0.95, 2)  # minus the 5% undercut
+    assert "Star Wars median" in profit.resale_basis
