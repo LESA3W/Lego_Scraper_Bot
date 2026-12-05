@@ -28,6 +28,8 @@ THEMES = (
     ("Harry Potter", "https://www.avenuedelabrique.com/tous-les-lego-harry-potter/c57"),
     ("Ideas", "https://www.avenuedelabrique.com/tous-les-lego-ideas/c14"),
     ("Botanicals", "https://www.avenuedelabrique.com/tous-les-lego-botanicals/c103"),
+    ("Ninjago", "https://www.avenuedelabrique.com/tous-les-lego-ninjago/c24"),
+    ("Technic", "https://www.avenuedelabrique.com/tous-les-lego-technic/c30"),
     ("Icons", "https://www.avenuedelabrique.com/tous-les-lego-modular-buildings-collection/c96"),
     # Last: Icons also lists many Star Wars, Ideas and Botanicals sets.
     ("Icons", "https://www.avenuedelabrique.com/tous-les-lego-icons/c95"),

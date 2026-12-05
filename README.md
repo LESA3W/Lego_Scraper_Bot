@@ -1,7 +1,8 @@
 # Lego Scraper Bot
 
 > Bot that continuously scans **Vinted** and **LeBonCoin** for underpriced
-> Lego sets (Star Wars, Harry Potter, Icons, Ideas, Botanicals) while
+> Lego sets (Star Wars, Harry Potter, Ninjago, Technic, Icons, Ideas,
+> Botanicals) while
 > filtering out scams. Shows the deals live on its own website: matched set,
 > discount, negotiation target and resale profit.
 
@@ -29,7 +30,7 @@ have no idea what their set is worth, while collectors hunt for discounts
 across **Vinted** and **LeBonCoin**.
 
 The bot scans both platforms around the clock, identifies the exact set in
-each listing against a reference database of 1,377 sets from five themes
+each listing against a reference database of 2,103 sets from seven themes
 (prices refreshed weekly from Avenue de la Brique) and shows only the real
 deals. Just as important is what it refuses to post:
 empty boxes, incomplete sets, custom builds, bulk lots, minifigures sold as
@@ -234,7 +235,7 @@ src/lego_scraper/
 ├── config.py       strict config schema
 └── sources/        vinted.py, leboncoin.py
 tests/              106 tests, real listing titles as fixtures
-data/legos.json     reference database (1,377 sets, refreshed weekly)
+data/legos.json     reference database (2,103 sets, refreshed weekly)
 ```
 
 ## Development
@@ -256,7 +257,7 @@ ruff check src tests
 - Every deal carries a negotiation target and the resale profit with and
   without negotiation.
 - A live deals website with settings replaces the Discord channels.
-- Five themes instead of Star Wars only, with prices kept current.
+- Seven themes instead of Star Wars only, with prices kept current.
 - One process runs both platforms concurrently instead of two copies of the
   same loop.
 - Detail pages are loaded for a handful of candidates instead of every
@@ -285,8 +286,8 @@ ruff check src tests
 
 ## Limitations & roadmap
 
-- The reference database covers Star Wars, Harry Potter, Icons, Ideas and
-  Botanicals. Its prices are the lowest current price on Avenue de la Brique,
+- The reference database covers Star Wars, Harry Potter, Ninjago, Technic,
+  Icons, Ideas and Botanicals. Its prices are the lowest current price on Avenue de la Brique,
   refreshed weekly (`lego-scraper update-catalog`).
 - The LeBonCoin source was ported to the new architecture but needs a human
   for CAPTCHAs and was not re-tested live during the v2 rewrite.

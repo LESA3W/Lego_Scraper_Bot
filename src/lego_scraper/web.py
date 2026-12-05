@@ -515,7 +515,7 @@ fwrap.innerHTML = `
     <div class="f"><label for="f-q">Recherche</label><input id="f-q" type="search" placeholder="Titre ou numéro de set" autocomplete="off"></div>
     <div class="f"><label for="f-theme">Série</label><select id="f-theme">
       <option value="all">Toutes les séries</option><option>Star Wars</option><option>Harry Potter</option>
-      <option>Icons</option><option>Ideas</option><option>Botanicals</option></select></div>
+      <option>Icons</option><option>Ideas</option><option>Botanicals</option><option>Ninjago</option><option>Technic</option></select></div>
     <div class="f"><label for="f-sort">Trier par</label><select id="f-sort">${SORTS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
     <div class="f"><span class="lbl">Prix de l'annonce</span><div class="two">
       <input id="f-priceMin" type="number" inputmode="decimal" min="0" placeholder="Min €" aria-label="Prix minimum">
@@ -757,7 +757,7 @@ const SECTIONS = [
   ]],
   ["vinted", "Vinted", "", [
     ["platforms.vinted.enabled", "Activé", "bool"],
-    ["platforms.vinted.searches", "Recherches", "lines", "Une recherche par ligne. Une par série suivie : star wars, harry potter, icons, ideas, botanical."],
+    ["platforms.vinted.searches", "Recherches", "lines", "Une recherche par ligne. Une par série suivie : star wars, harry potter, icons, ideas, botanical, ninjago, technic."],
     ["platforms.vinted.allowed_conditions", "États acceptés", "conditions"],
     ["platforms.vinted.domain", "Site", "text"],
   ]],

@@ -91,7 +91,7 @@ class DealConfig(_Strict):
 
 # One search per watched theme (the catalog holds the same themes).
 DEFAULT_SEARCHES = ("lego star wars", "lego harry potter", "lego icons", "lego ideas",
-                    "lego botanical")
+                    "lego botanical", "lego ninjago", "lego technic")
 
 
 class PlatformConfig(_Strict):
