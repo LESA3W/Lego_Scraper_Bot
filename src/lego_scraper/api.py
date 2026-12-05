@@ -159,10 +159,18 @@ class Api:
 
     def posted_deals(self, after: int, limit: int) -> dict:
         stats = self.store.stats(1)
-        accepted = sum(k.get("accepted", 0) for k in stats["by_platform"].values())
-        rejected = sum(k.get("rejected", 0) for k in stats["by_platform"].values())
-        return {"version": __version__, "deals": self.store.recent_deals(limit, after),
-                "last_24h": {"analyzed": accepted + rejected, "deals": accepted},
+        analyzed = sum(sum(k.values()) for k in stats["by_platform"].values())
+        deals = self.store.recent_deals(limit, after)
+        sets = self.analyzer.catalog.sets
+        for d in deals:  # deals saved before set links were stored
+            s = d.get("set")
+            if s and s.get("id") in sets:
+                s.setdefault("link", sets[s["id"]].link)
+                s.setdefault("name", sets[s["id"]].name)
+        day_ago = time.time() - 86_400
+        return {"version": __version__, "deals": deals,
+                "last_24h": {"analyzed": analyzed,
+                             "deals": sum(1 for d in deals if d["ts"] >= day_ago)},
                 "platforms": self.config.enabled_platforms()}
 
     async def deals(self, query: str, page: int, enrich: int) -> dict:
