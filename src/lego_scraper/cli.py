@@ -44,8 +44,33 @@ def build_source(name: str, config: AppConfig, notifier=None):
                            lbc.captcha_timeout_seconds, on_captcha=ping_captcha)
 
 
+async def _refresh_if_stale(path) -> bool:
+    """Update the reference prices from Avenue de la Brique when they are a week old."""
+    from lego_scraper.refresh import is_stale, refresh_catalog
+
+    if not is_stale(path):
+        return False
+    try:
+        await asyncio.to_thread(refresh_catalog, path)
+        return True
+    except Exception as e:  # never stop the bot for this: the current file still works
+        log.warning("Could not refresh the catalog from Avenue de la Brique: %s", e)
+        return False
+
+
+async def _keep_catalog_fresh(path, analyzer: Analyzer, stop: asyncio.Event) -> None:
+    while not stop.is_set():
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(stop.wait(), timeout=6 * 3600)
+        if not stop.is_set() and await _refresh_if_stale(path):
+            analyzer.catalog = LegoCatalog.load(path)
+
+
 async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: bool) -> int:
-    catalog = LegoCatalog.load(config.resolve(config.paths.catalog))
+    catalog_path = config.resolve(config.paths.catalog)
+    if not once:
+        await _refresh_if_stale(catalog_path)
+    catalog = LegoCatalog.load(catalog_path)
     store = Store(config.resolve(config.paths.database))
     store.prune()
     analyzer = Analyzer(catalog, config, store)
@@ -103,7 +128,8 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
                     continue
                 log.info("%s: %s", r.platform, report.summary())
         else:
-            await asyncio.gather(*(r.run_forever(stop) for r in runners))
+            await asyncio.gather(*(r.run_forever(stop) for r in runners),
+                                 _keep_catalog_fresh(catalog_path, analyzer, stop))
     except (KeyboardInterrupt, asyncio.CancelledError):
         log.info("Stopping...")
     finally:
@@ -179,6 +205,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--host", default="127.0.0.1",
                    help="0.0.0.0 to reach it from other machines (needs a firewall rule)")
     p.add_argument("--port", type=int, default=8091)
+    sub.add_parser("update-catalog",
+                   help="refresh reference prices and add new sets from Avenue de la Brique")
 
     args = parser.parse_args(argv)
     handlers: list[logging.Handler] = []
@@ -214,6 +242,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "stats":
         return _print_stats(config, args.days)
+    if args.command == "update-catalog":
+        from lego_scraper.refresh import refresh_catalog
+
+        try:
+            print(refresh_catalog(config.resolve(config.paths.catalog)).summary())
+        except Exception as e:
+            print(f"Catalog refresh failed: {e}", file=sys.stderr)
+            return 1
+        return 0
     if args.command == "test-webhook":
         return asyncio.run(_test_webhooks(config, platforms))
     if args.command == "api":

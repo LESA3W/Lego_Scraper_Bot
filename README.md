@@ -6,7 +6,7 @@
 > target and resale profit.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![Tests](https://img.shields.io/badge/tests-100%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-103%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-PolyForm--NC--1.0.0-orange)
 
 ## Demo
@@ -55,8 +55,9 @@ have no idea what their set is worth, while collectors hunt for discounts
 across **Vinted** and **LeBonCoin**.
 
 The bot scans both platforms around the clock, identifies the exact set in
-each listing against a reference database of 593 Lego Star Wars sets and
-posts only the real deals. Just as important is what it refuses to post:
+each listing against a reference database of 742 Lego Star Wars sets
+(prices refreshed weekly from Avenue de la Brique) and posts only the real
+deals. Just as important is what it refuses to post:
 empty boxes, incomplete sets, custom builds, bulk lots, minifigures sold as
 if they were the full set and discounts so steep they are almost certainly
 a scam.
@@ -175,6 +176,7 @@ window. The bot does not try to solve it itself.
 | `lego-scraper stats --days 7` | Accepted and rejected counts, top rejection reasons |
 | `lego-scraper check-config` | Validate the configuration |
 | `lego-scraper api` | Serve the local JSON API on port 8091 |
+| `lego-scraper update-catalog` | Refresh reference prices and add new sets from Avenue de la Brique (also done weekly by `run`) |
 
 `--platform vinted` limits any command to one platform.
 
@@ -269,8 +271,8 @@ src/lego_scraper/
 ├── notifier.py     Discord embeds and rate-limited delivery
 ├── config.py       strict config schema
 └── sources/        vinted.py, leboncoin.py
-tests/              100 tests, real listing titles as fixtures
-data/legos.json     reference database (593 sets)
+tests/              103 tests, real listing titles as fixtures
+data/legos.json     reference database (742 sets, refreshed weekly)
 ```
 
 ## Development
@@ -302,7 +304,7 @@ ruff check src tests
 - Discord rate limits are respected. Rejected listings come as a digest
   instead of one message each.
 - A set with no reference price no longer crashes the whole cycle.
-- 100 tests, strict config, a real CLI, a deals website and a local JSON API.
+- 103 tests, strict config, a real CLI, a deals website and a local JSON API.
 
 ## Learnings
 
@@ -321,8 +323,8 @@ ruff check src tests
 
 ## Limitations & roadmap
 
-- The reference database covers Star Wars only and holds retail prices from
-  a snapshot. Refreshing it automatically is the next step.
+- The reference database covers Star Wars only. Its prices are the lowest
+  current price on Avenue de la Brique, refreshed weekly (`lego-scraper update-catalog`).
 - The LeBonCoin source was ported to the new architecture but needs a human
   for CAPTCHAs and was not re-tested live during the v2 rewrite.
 - Vinted's page structure can change at any time. The parser fails loudly
