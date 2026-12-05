@@ -10,7 +10,10 @@ Write-Host "Install folder: $root"
 if (-not (Test-Path $exe)) { throw "Missing $exe : create the venv and pip install first." }
 if (-not (Test-Path (Join-Path $root 'config.yaml'))) { throw "Missing config.yaml in $root" }
 
-$action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$bat`"" -WorkingDirectory $root
+# Headless console: no window that someone could close by mistake (closing it sends
+# Ctrl+C, exit 0xC000013A, and the task does not come back on its own).
+$action = New-ScheduledTaskAction -Execute 'conhost.exe' `
+    -Argument "--headless cmd.exe /c `"$bat`"" -WorkingDirectory $root
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
