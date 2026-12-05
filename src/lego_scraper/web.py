@@ -24,6 +24,8 @@ _ICONS = {
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     "x": '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
     "sliders": '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
+    "gear": '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    "gift": '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
     "search": '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
 }
 
@@ -71,23 +73,25 @@ _HEAD = r"""<!DOCTYPE html>
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.45 var(--body);
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-/* Header: a strip of brick studs, the one decorative touch. */
-header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--paper) 88%, transparent);
-  backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line); }
-header::before { content: ""; display: block; height: 5px; background: var(--red);
-  -webkit-mask: radial-gradient(circle at 6px 5px, #000 3.2px, transparent 3.6px) 0 0 / 12px 5px repeat-x, linear-gradient(#000 0 0) 0 3px / 100% 2px no-repeat;
-          mask: radial-gradient(circle at 6px 5px, #000 3.2px, transparent 3.6px) 0 0 / 12px 5px repeat-x, linear-gradient(#000 0 0) 0 3px / 100% 2px no-repeat; }
-.bar { max-width: 1280px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.logo { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none;
-  font: 800 20px/1 var(--display); letter-spacing: -.02em; }
-.logo .mark { width: 26px; height: 20px; position: relative; top: 2px; background: var(--red); border-radius: 4px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.18); }
-.logo .mark::before, .logo .mark::after { content: ""; position: absolute; top: -5px; width: 8px; height: 6px; background: var(--red); border-radius: 2px 2px 0 0; }
+header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--paper) 85%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--line); }
+.bar { max-width: 1280px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 16px; }
+.logo { display: flex; align-items: center; gap: 11px; color: inherit; text-decoration: none; border-radius: 10px;
+  font: 800 21px/1 var(--display); letter-spacing: -.025em; transition: opacity 150ms ease; }
+.logo:hover { opacity: .8; }
+.logo .mark { width: 30px; height: 22px; position: relative; top: 2px; background: var(--red); border-radius: 5px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.2); }
+.logo .mark::before, .logo .mark::after { content: ""; position: absolute; top: -6px; width: 9px; height: 7px; background: var(--red); border-radius: 3px 3px 0 0; box-shadow: inset 0 -2px 0 rgba(0,0,0,.12); }
 .logo .mark::before { left: 4px; } .logo .mark::after { right: 4px; }
 .logo em { font-style: normal; color: var(--red); }
-header nav { display: flex; gap: 2px; background: var(--chip); padding: 3px; border-radius: 11px; }
-header nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 8px; font-weight: 600; font-size: 14px;
-  transition: color 150ms ease, background-color 150ms ease; }
-header nav a[aria-current="page"] { color: var(--ink); background: var(--card); box-shadow: var(--shadow-1); }
+.iconbtn { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--muted); text-decoration: none;
+  border: 1px solid var(--line); background: var(--card); box-shadow: var(--shadow-1);
+  transition: color 150ms ease, background-color 150ms ease, transform 160ms var(--ease-out); }
+.iconbtn:hover { color: var(--ink); }
+.iconbtn:active { transform: scale(.95); }
+.iconbtn svg.i { width: 20px; height: 20px; transition: transform 400ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .iconbtn:hover svg.i { transform: rotate(45deg); } }
+.iconbtn[aria-current="page"] { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.live { padding: 6px 11px 6px 9px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
 .live { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; font-weight: 500; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); position: relative; }
 .dot.on::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--green); opacity: 0; animation: ping 2.4s var(--ease-out) infinite; }
@@ -120,22 +124,22 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
 """
 
 
-def _header(current: str, tools: bool) -> str:
-    def link(href: str, label: str, key: str) -> str:
-        cur = ' aria-current="page"' if key == current else ""
-        return f'<a href="{href}"{cur}>{label}</a>'
+def _header(current: str) -> str:
+    on = ' aria-current="page"' if current == "settings" else ""
     return f"""<header><div class="bar">
-  <a class="logo" href="/"><span class="mark" aria-hidden="true"></span>Lego <em>Affaires</em></a>
-  <nav aria-label="Pages">{link("/", "Affaires", "deals")}{link("/reglages", "Réglages", "settings")}</nav>
+  <a class="logo" href="/" aria-label="Lego Scraper, les affaires"><span class="mark" aria-hidden="true"></span>Lego <em>Scraper</em></a>
   <div class="live" role="status"><span class="dot on" id="dot"></span><span id="status">En direct</span></div>
   <div class="spacer"></div>
-  {'<div id="tools" class="chips"></div>' if tools else ""}
+  <a class="iconbtn" href="/reglages" title="Réglages" aria-label="Réglages"{on}>{_icon("gear")}</a>
 </div></header>"""
 
 
-DEALS_PAGE = _HEAD + r"""<title>Lego Affaires</title>
+DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 <style>
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+.toolbar .count { font: 700 15px/1 var(--display); color: var(--muted); }
+.toolbar .count b { color: var(--ink); }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; box-shadow: var(--shadow-1); }
 .stat b { display: block; font: 800 26px/1.1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stat span { color: var(--muted); font-size: 13px; font-weight: 500; }
@@ -161,6 +165,7 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Affaires</title>
 .photo img.shot.ok { opacity: 1; }
 .photo .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); }
 .photo .none svg { width: 44px; height: 44px; stroke-width: 1.5; }
+.off.free { background: var(--yellow); color: #1b1813; box-shadow: 0 2px 8px rgba(180,140,0,.4); }
 .off { position: absolute; top: 10px; left: 10px; background: var(--green-solid); color: #fff; font: 800 15px/1 var(--display);
   padding: 7px 10px; border-radius: 999px; letter-spacing: -.01em; box-shadow: 0 2px 8px rgba(10,90,45,.35); }
 .src { position: absolute; bottom: 10px; left: 10px; width: 30px; height: 30px; border-radius: 8px; box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 2px 8px rgba(0,0,0,.3); }
@@ -245,7 +250,7 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Affaires</title>
 </style>
 </head>
 <body>
-""" + _header("deals", tools=True) + r"""
+""" + _header("deals") + r"""
 <main>
   <section class="stats" aria-label="Résumé">
     <div class="stat hot"><b id="s-best">-</b><span>meilleur bénéfice négocié</span></div>
@@ -253,6 +258,7 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Affaires</title>
     <div class="stat"><b id="s-deals">0</b><span>affaires en 24 h</span></div>
     <div class="stat"><b id="s-analyzed">0</b><span>annonces analysées en 24 h</span></div>
   </section>
+  <div class="toolbar"><span class="count" id="count"></span><div class="spacer"></div><div id="tools" class="chips"></div></div>
   <div class="grid" id="grid" aria-live="polite"></div>
   <div class="empty" id="empty" hidden></div>
 </main>
@@ -301,14 +307,15 @@ function cardHtml(d) {
   if (l.favourites) meta.push(`<span>${ic("heart")}${l.favourites}</span>`);
   if (d.discount_pct >= 45 && (l.seller_reviews ?? 99) < 10)
     meta.push(`<span class="warn" title="Grosse remise et vendeur avec peu d'avis : vérifie avant de payer">${ic("alert")}À vérifier</span>`);
-  const nego = n ? `${ic("tag")}<span>Vise <b>${eur(n.target)}</b> (−${n.pct} %) · ouvre à <b>${eur(n.opening)}</b></span>`
+  const nego = d.free ? `${ic("gift")}<span><b>Gratuit ou don</b> : écris vite au vendeur</span>`
+    : n ? `${ic("tag")}<span>Vise <b>${eur(n.target)}</b> (−${n.pct} %) · ouvre à <b>${eur(n.opening)}</b></span>`
                  : `${ic("tag")}<span>Pas d'estimation de négo</span>`;
   const profit = p
-    ? `<div class="profit" title="Sans négo – avec négo"><small>Bénéfice</small><b>${signed(p.profit_listed)}<span class="to">–</span>${signed(p.profit_target)}</b></div>`
+    ? `<div class="profit" title="Sans négo – avec négo"><small>Bénéfice</small><b>${d.free || p.profit_listed === p.profit_target ? signed(p.profit_target) : `${signed(p.profit_listed)}<span class="to">–</span>${signed(p.profit_target)}`}</b></div>`
     : `<div class="profit na"><small>Bénéfice</small><b>-</b></div>`;
   return `
     <div class="photo">${photo}
-      ${d.discount_pct != null ? `<span class="off">−${Math.round(d.discount_pct)} %</span>` : ""}
+      ${d.free ? `<span class="off free">Gratuit</span>` : d.discount_pct != null ? `<span class="off">−${Math.round(d.discount_pct)} %</span>` : ""}
       ${src}
       <div class="ctl"><span class="seen-tag">${ic("eye")}Déjà vu</span><button class="hide" type="button" data-act="toggle-hide"></button></div>
     </div>
@@ -331,7 +338,7 @@ function cardHtml(d) {
 
 // What decides whether a card must be rebuilt. Seen, hidden and the age are patched in place,
 // so their transitions can play.
-const sigOf = d => JSON.stringify([d.listing, d.negotiation, d.profit, d.set, d.discount_pct, d.reference_price, d.previous_price]);
+const sigOf = d => JSON.stringify([d.listing, d.negotiation, d.profit, d.set, d.discount_pct, d.reference_price, d.previous_price, d.free]);
 
 function patch(el, d) {
   el.classList.toggle("is-seen", !!d.seen);
@@ -421,6 +428,9 @@ function render({ stagger = false, fresh = new Set() } = {}) {
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1)
       n.el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(0.77, 0, 0.175, 1)" });
   }
+  document.getElementById("count").innerHTML = state.showHidden
+    ? `<b>${list.length}</b> masquée${list.length > 1 ? "s" : ""}`
+    : `<b>${list.length}</b> affaire${list.length > 1 ? "s" : ""}`;
   const empty = document.getElementById("empty");
   empty.hidden = list.length > 0;
   if (!list.length) {
@@ -574,7 +584,7 @@ async function poll() {
     render({ stagger: firstLoad, fresh: new Set(fresh.map(d => d.id)) });
     document.getElementById("s-deals").textContent = data.last_24h.deals;
     document.getElementById("s-analyzed").textContent = data.last_24h.analyzed.toLocaleString("fr-FR");
-    document.title = (state.unseenTab ? `(${state.unseenTab}) ` : "") + "Lego Affaires";
+    document.title = (state.unseenTab ? `(${state.unseenTab}) ` : "") + "Lego Scraper";
     setLive(true);
   } catch (e) { setLive(false); }
 }
@@ -585,7 +595,7 @@ function setLive(ok) {
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) { state.unseenTab = 0; document.title = "Lego Affaires"; poll(); }
+  if (!document.hidden) { state.unseenTab = 0; document.title = "Lego Scraper"; poll(); }
 });
 poll();
 setInterval(poll, 15000);
@@ -595,7 +605,7 @@ setInterval(poll, 15000);
 """
 
 
-SETTINGS_PAGE = _HEAD + r"""<title>Réglages · Lego Affaires</title>
+SETTINGS_PAGE = _HEAD + r"""<title>Réglages · Lego Scraper</title>
 <style>
 main { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; align-items: start; max-width: 1040px; }
 .toc { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 2px; }
@@ -678,7 +688,7 @@ textarea { min-height: 70px; resize: vertical; }
 </style>
 </head>
 <body>
-""" + _header("settings", tools=False) + r"""
+""" + _header("settings") + r"""
 <main>
   <nav class="toc" id="toc" aria-label="Sections"></nav>
   <div>
@@ -704,7 +714,9 @@ const CONDITIONS = [["new_with_tags", "Neuf avec étiquette"], ["new_without_tag
 // [id, title, intro, fields]; field = [path in config.yaml, label, type, help, options or unit]
 const SECTIONS = [
   ["affaires", "Affaires", "", [
-    ["filters.min_price", "Prix minimum de l'annonce", "optmoney", "Les annonces moins chères sont rejetées. Vide = aucun minimum."],
+    ["filters.free_listings", "Garder les annonces gratuites et les dons", "bool", "Toujours affichées, même si elles cassent les règles de prix. Il faut quand même le bon set, neuf, sans mot interdit."],
+    ["filters.free_max_price", "Prix considéré comme gratuit", "money", "Jusqu'à ce prix (1 € = le minimum Vinted). Un titre « don », « gratuit » ou « à donner » compte jusqu'à 5 €."],
+    ["filters.min_price", "Prix minimum de l'annonce", "optmoney", "Les annonces moins chères sont rejetées, sauf les gratuites. Vide = aucun minimum."],
     ["deal.min_profit", "Bénéfice minimum", "optmoney", "Après négo. Vide = aucun minimum."],
     ["filters.discount.min", "Remise minimum", "pct", "En dessous, ce n'est pas une affaire."],
     ["filters.discount.max", "Remise maximum", "pct", "Au-dessus, c'est sûrement une arnaque."],

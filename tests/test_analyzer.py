@@ -94,3 +94,19 @@ def test_listings_under_the_minimum_price_are_rejected(analyzer, config):
     v = analyzer.evaluate(enriched(price=15.0))
     assert not v.accepted and v.reason == "too_cheap"
     assert analyzer.evaluate(enriched(price=20.0)).accepted
+
+
+def test_free_listings_skip_price_rules_but_not_scam_checks(analyzer, config):
+    config.filters.min_price = 20
+    free = analyzer.evaluate(enriched(price=0.0, seller_reviews=0))
+    assert free.accepted and free.extra.get("free")
+    assert analyzer.evaluate(enriched(price=1.0)).accepted  # Vinted floor
+    donated = analyzer.evaluate(enriched(title="Lego 75300 à donner neuf", price=3.0))
+    assert donated.accepted and donated.extra.get("free")
+    junk = analyzer.evaluate(enriched(title="Lego 75300 gratuit", price=0.0,
+                                      description="Boîte vide"))
+    assert not junk.accepted and junk.reason == "banned_words"
+    used = analyzer.evaluate(enriched(price=0.0, condition=Condition.GOOD))
+    assert not used.accepted and used.reason == "condition"
+    config.filters.free_listings = False
+    assert analyzer.evaluate(enriched(price=0.0)).reason == "missing_price"

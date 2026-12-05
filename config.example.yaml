@@ -16,7 +16,9 @@ scan:
   max_enrich_per_cycle: 15   # listing detail pages opened per cycle at most
 
 filters:
-  min_price: null            # e.g. 20: reject every listing under 20 €
+  min_price: null            # e.g. 20: reject every listing under 20 € (free ones excepted)
+  free_listings: true        # always keep free and donated sets (right set, new, no junk words)
+  free_max_price: 1          # at or below this price a listing counts as free
   banned_words: true         # reject scams and junk (incomplete, empty box, custom, bulk lot...)
   extra_banned_words: []     # your own words, e.g. ["polybag"]
   ignored_banned_words: []   # built-in words to switch off, e.g. ["custom"]

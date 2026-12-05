@@ -43,6 +43,7 @@ def verdict_json(v: Verdict) -> dict:
         "market_median": v.market_median,
         "market_samples": v.market_samples,
         "previous_price": v.previous_price,
+        "free": bool(v.extra.get("free")),
         "negotiation": to_json(v.negotiation),
         "profit": to_json(v.profit),
         "listing": to_json(v.listing),

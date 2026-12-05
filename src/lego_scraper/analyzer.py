@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from lego_scraper.catalog import LegoCatalog
 from lego_scraper.config import AppConfig, PlatformConfig
+from lego_scraper.deal import is_free
 from lego_scraper.filters import check_text
 from lego_scraper.models import Condition, Listing, Match, Verdict
 from lego_scraper.store import Store
@@ -55,9 +56,15 @@ class Analyzer:
         cfg = self.config.filters
         platform_cfg: PlatformConfig = self.config.platform(listing.platform)
 
-        if not listing.price or listing.price <= 0:
+        if listing.price is None or listing.price < 0:
             return self._reject(listing, "missing_price")
-        if cfg.min_price is not None and listing.price < cfg.min_price:
+        # Free and donated sets are rare and the best deal there is: they skip every price rule
+        # (minimum price, discount window, scam ceiling, seller bar) but still have to be the
+        # real set, in an accepted condition, without junk words.
+        free = cfg.free_listings and is_free(listing, cfg.free_max_price)
+        if not free and listing.price <= 0:
+            return self._reject(listing, "missing_price")
+        if not free and cfg.min_price is not None and listing.price < cfg.min_price:
             return self._reject(listing, "too_cheap",
                                 f"{listing.price:.2f} € < {cfg.min_price:g} €")
 
@@ -84,12 +91,14 @@ class Analyzer:
             return self._reject(listing, "condition", listing.condition.label, match)
 
         verdict = Verdict(listing, accepted=False, match=match)
+        if free:
+            verdict.extra["free"] = True
         self._price(verdict, match)
-        if verdict.reference_price is None:
+        if verdict.reference_price is None and not free:
             return self._reject(listing, "no_reference_price", match.set.id, match)
 
         d = cfg.discount
-        if d.enabled and verdict.discount is not None:
+        if d.enabled and verdict.discount is not None and not free:
             ceiling = max_discount_for(verdict.reference_price, d.max, d.max_by_reference)
             if verdict.discount > ceiling:
                 return self._reject(
@@ -105,7 +114,7 @@ class Analyzer:
             return self._reject(listing, "condition", "unknown", match, verdict)
 
         s = cfg.seller
-        if s.enabled and listing.enriched:
+        if s.enabled and listing.enriched and not free:
             if listing.seller_is_pro and not s.allow_pro:
                 return self._reject(listing, "seller", "professional seller", match, verdict)
             reviews = listing.seller_reviews or 0
@@ -132,6 +141,8 @@ class Analyzer:
         """Whether this listing's price may feed the market median for its set."""
         if match is None or match.ambiguous:
             return False
+        if is_free(listing, self.config.filters.free_max_price):
+            return False  # a donation says nothing about the market price
         allowed = set(self.config.platform(listing.platform).allowed_conditions) or NEW_CONDITIONS
         return listing.condition in allowed
 

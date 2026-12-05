@@ -109,7 +109,7 @@ async def test_http_server_end_to_end(api):
 
 async def test_home_is_the_deals_site(api):
     page = await api([]).handle("/", {})
-    assert isinstance(page, Html) and "Lego Affaires" in page
+    assert isinstance(page, Html) and "Lego Scraper" in page
     assert "Réglages" in await api([]).handle("/reglages", {})
 
 

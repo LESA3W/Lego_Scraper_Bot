@@ -43,6 +43,21 @@ _URGENT = [phrase_pattern(p) for p in URGENT]
 DAY = 86_400
 
 
+# A listing whose title says it is given away, at a symbolic price, is a donation.
+FREE_WORDS = ["gratuit", "gratuite", "gratuitement", "a donner", "je donne", "don", "a ceder",
+              "free", "zu verschenken", "gratis", "regalo"]
+_FREE = [phrase_pattern(p) for p in FREE_WORDS]
+FREE_TEXT_MAX_PRICE = 5.0
+
+
+def is_free(listing: Listing, max_price: float) -> bool:
+    """Free or donated: price at most ``max_price`` (Vinted's floor is 1 EUR), or a title that
+    says so with a price of a few euros at most."""
+    if listing.price <= max_price:
+        return True
+    return listing.price <= FREE_TEXT_MAX_PRICE and _has(_FREE, normalize(listing.title))
+
+
 def vinted_buyer_fee(price: float) -> float:
     return round(0.70 + 0.05 * price, 2)
 
@@ -83,6 +98,8 @@ def _has(patterns: list[re.Pattern[str]], text: str) -> bool:
 
 def estimate_negotiation(v: Verdict, cfg: DealConfig, age_days: float | None) -> Negotiation:
     li = v.listing
+    if v.extra.get("free"):
+        return Negotiation(pct=0, target=li.price, opening=li.price, reasons=["free"])
     text = normalize(f"{li.title}\n{li.description}")
     base = cfg.base_negotiation_pct.get(li.platform, 10)
     pct = float(base)

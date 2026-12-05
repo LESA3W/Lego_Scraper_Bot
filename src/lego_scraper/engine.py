@@ -159,7 +159,7 @@ class PlatformRunner:
             age = listing_age_days(li, seen.first_seen if seen else None)
             v.negotiation = estimate_negotiation(v, deal_cfg, age)
             v.profit = estimate_profit(v, v.negotiation, deal_cfg)
-            if (deal_cfg.min_profit is not None and v.profit is not None
+            if (deal_cfg.min_profit is not None and v.profit is not None and not v.extra.get("free")
                     and v.profit.profit_target < deal_cfg.min_profit):
                 v.accepted, v.reason = False, "low_profit"
                 v.detail = f"{v.profit.profit_target:+.0f} € (needs {deal_cfg.min_profit:+.0f} €)"

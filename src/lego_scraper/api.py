@@ -212,7 +212,7 @@ class Api:
             v.negotiation = estimate_negotiation(
                 v, cfg, listing_age_days(v.listing, seen.first_seen if seen else None))
             v.profit = estimate_profit(v, v.negotiation, cfg)
-            if (cfg.min_profit is not None and v.profit is not None
+            if (cfg.min_profit is not None and v.profit is not None and not v.extra.get("free")
                     and v.profit.profit_target < cfg.min_profit):
                 v.accepted, v.reason = False, "low_profit"
                 v.detail = f"{v.profit.profit_target:+.0f} € (needs {cfg.min_profit:+.0f} €)"

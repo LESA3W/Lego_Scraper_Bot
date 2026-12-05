@@ -45,7 +45,8 @@ def parse_condition(attributes: list[dict]) -> Condition:
 def parse_search_ad(ad: dict) -> Listing | None:
     ad_id = ad.get("list_id")
     price_data = ad.get("price") or []
-    price = float(price_data[0]) if isinstance(price_data, list) and price_data else None
+    # Donations ("Don") have no price at all: treat them as free.
+    price = float(price_data[0]) if isinstance(price_data, list) and price_data else 0.0
     if not ad_id or price is None:
         return None
     images = (ad.get("images") or {})

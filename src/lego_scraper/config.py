@@ -57,6 +57,9 @@ class SellerConfig(_Strict):
 
 class FiltersConfig(_Strict):
     min_price: float | None = Field(None, ge=0, description="Reject listings cheaper than this")
+    free_listings: bool = Field(True, description="Always keep free and donated new sets")
+    free_max_price: float = Field(1.0, ge=0,
+                                  description="At or below this price, a listing counts as free")
     banned_words: bool = True
     extra_banned_words: list[str] = Field(default_factory=list)
     ignored_banned_words: list[str] = Field(
