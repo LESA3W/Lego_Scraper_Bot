@@ -5,6 +5,8 @@ The interface is in French: the bot watches French resale sites for a French use
 Fonts come from Google Fonts with system fallbacks, everything else is inline.
 """
 
+from lego_scraper.assets import VINTED_LOGO
+
 _ICONS = {
     "tag": '<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"/>',
     "star": '<path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.4 1.1 6.2L12 17l-5.6 3 1.1-6.2L2.9 9.4l6.3-.9z"/>',
@@ -21,6 +23,7 @@ _ICONS = {
     "trend-down": '<path d="M16 17h6v-6"/><path d="m22 17-8.5-8.5-5 5L2 7"/>',
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     "x": '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    "sliders": '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
     "search": '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
 }
 
@@ -48,7 +51,7 @@ _HEAD = r"""<!DOCTYPE html>
   --paper: #f6f1e7; --paper-2: #efe8da; --card: #fffdf8; --ink: #1b1813; --muted: #5f594e; --faint: #8a8376;
   --line: #e3dccd; --red: #c8102e; --red-ink: #ffffff; --yellow: #ffcd00; --yellow-soft: #fff3c2;
   --green: #0f7a3d; --green-soft: #e2f3e8; --amber: #8a5300; --amber-soft: #fdefd6;
-  --seen: #7d776b; --chip: #ebe3d3;
+  --seen: #7d776b; --chip: #ebe3d3; --green-solid: #13893f;
   --shadow-1: 0 1px 0 rgba(27,24,19,.04), 0 1px 3px rgba(27,24,19,.06);
   --shadow-2: 0 2px 4px rgba(27,24,19,.06), 0 12px 28px -8px rgba(27,24,19,.18);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -137,13 +140,11 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Affaires</title>
 .stat b { display: block; font: 800 26px/1.1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stat span { color: var(--muted); font-size: 13px; font-weight: 500; }
 .stat.hot b { color: var(--green); }
-.grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(252px, 1fr)); gap: 16px; }
+.grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 18px; }
 .card { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
   display: flex; flex-direction: column; box-shadow: var(--shadow-1);
   transition: box-shadow 200ms ease, transform 200ms var(--ease-out), border-color 200ms ease; }
-@media (hover: hover) and (pointer: fine) {
-  .card:hover { box-shadow: var(--shadow-2); transform: translateY(-2px); }
-}
+@media (hover: hover) and (pointer: fine) { .card:hover { box-shadow: var(--shadow-2); transform: translateY(-2px); } }
 .card.enter { animation: card-in 320ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms); }
 @keyframes card-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 .card.fresh { border-color: var(--yellow); box-shadow: 0 0 0 3px var(--yellow), var(--shadow-1); }
@@ -155,72 +156,91 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Affaires</title>
   .card:hover { transform: none; }
 }
 /* Same frame for every photo: cropped to fill, so every card has the same shape. */
-.photo { position: relative; height: 168px; flex: none; background: var(--paper-2); overflow: hidden; }
-.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 300ms ease; }
-.photo img.ok { opacity: 1; }
+.photo { position: relative; height: 200px; flex: none; background: var(--paper-2); overflow: hidden; }
+.photo img.shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 300ms ease; }
+.photo img.shot.ok { opacity: 1; }
 .photo .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); }
-.photo .none svg { width: 40px; height: 40px; stroke-width: 1.5; }
-.pill { position: absolute; display: inline-flex; align-items: center; gap: 4px; font: 700 12px/1 var(--body); padding: 5px 8px; border-radius: 999px; }
-.off { top: 10px; left: 10px; background: var(--red); color: var(--red-ink); font: 800 14px/1 var(--display); padding: 6px 9px; letter-spacing: -.01em; box-shadow: 0 2px 6px rgba(200,16,46,.35); }
-.where { bottom: 10px; left: 10px; background: rgba(20,18,16,.68); color: #fff; backdrop-filter: blur(4px); }
-.seen-tag { bottom: 10px; right: 10px; background: rgba(20,18,16,.68); color: #fff; backdrop-filter: blur(4px);
-  opacity: 0; transform: translateY(4px); transition: opacity 200ms ease, transform 200ms var(--ease-out); }
-.seen-tag svg.i { width: 13px; height: 13px; }
-.card.is-seen .seen-tag { opacity: 1; transform: none; }
-.hide { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border: 0; cursor: pointer; border-radius: 50%;
-  display: grid; place-items: center; color: #fff; background: rgba(20,18,16,.55); backdrop-filter: blur(4px);
+.photo .none svg { width: 44px; height: 44px; stroke-width: 1.5; }
+.off { position: absolute; top: 10px; left: 10px; background: var(--green-solid); color: #fff; font: 800 15px/1 var(--display);
+  padding: 7px 10px; border-radius: 999px; letter-spacing: -.01em; box-shadow: 0 2px 8px rgba(10,90,45,.35); }
+.src { position: absolute; bottom: 10px; left: 10px; width: 30px; height: 30px; border-radius: 8px; box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 2px 8px rgba(0,0,0,.3); }
+.src-text { position: absolute; bottom: 10px; left: 10px; font: 700 12px/1 var(--body); padding: 6px 9px; border-radius: 999px; background: #ec5a13; color: #fff; }
+/* "Déjà vu" grows out of the hide button: one dark capsule, one shadow. */
+.ctl { position: absolute; top: 10px; right: 10px; display: flex; align-items: center; height: 36px; border-radius: 999px;
+  background: rgba(20,18,16,.62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 2px 8px rgba(0,0,0,.25); color: #fff; }
+.seen-tag { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; font: 700 12px/1 var(--body);
+  max-width: 0; opacity: 0; padding-left: 0; transition: max-width 260ms var(--ease-out), opacity 180ms ease, padding-left 260ms var(--ease-out); }
+.seen-tag svg.i { width: 14px; height: 14px; }
+.card.is-seen .seen-tag { max-width: 90px; opacity: 1; padding-left: 12px; }
+.hide { width: 36px; height: 36px; border: 0; cursor: pointer; border-radius: 50%; display: grid; place-items: center; color: #fff; background: transparent;
   transition: background-color 150ms ease, transform 160ms var(--ease-out); }
-.hide:hover { background: rgba(20,18,16,.85); }
-.hide:active { transform: scale(.94); }
-.hide svg.i { width: 17px; height: 17px; }
-.body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.hide:hover { background: rgba(255,255,255,.14); }
+.hide:active { transform: scale(.92); }
+.hide svg.i { width: 18px; height: 18px; }
+.body { padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 9px; flex: 1; }
 /* Fixed-height rows: whatever the text, buttons land at the same place on every card. */
 .set, .meta, .nego { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; height: 16px; }
 .set b { color: var(--ink); font-weight: 700; }
-.title { margin: 0; font: 600 15px/1.3 var(--body); height: calc(2 * 1.3em);
+.title { margin: 0; font: 600 16px/1.3 var(--body); height: calc(2 * 1.3em);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.prices { display: flex; align-items: baseline; gap: 8px; height: 30px; overflow: hidden; white-space: nowrap; }
-.price { font: 800 25px/1 var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.ref { color: var(--faint); text-decoration: line-through; font-size: 13px; font-variant-numeric: tabular-nums; }
+.prices { display: flex; align-items: baseline; gap: 9px; height: 32px; overflow: hidden; white-space: nowrap; }
+.price { font: 800 28px/1 var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--green); }
+.ref { color: var(--faint); text-decoration: line-through; font-size: 14px; font-variant-numeric: tabular-nums; }
 .drop { color: var(--green); font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; gap: 3px; }
 .drop svg.i { width: 13px; height: 13px; }
-.nego { display: flex; align-items: center; gap: 7px; background: var(--amber-soft); color: var(--amber); border-radius: 10px;
-  padding: 0 10px; height: 32px; font-size: 13px; font-weight: 500; }
+.nego { display: flex; align-items: center; gap: 8px; background: var(--amber-soft); color: var(--amber); border-radius: 10px;
+  padding: 0 12px; height: 36px; font-size: 14px; font-weight: 500; }
 .nego b { font-weight: 700; font-variant-numeric: tabular-nums; }
-.profit { display: grid; grid-template-columns: 1fr 1fr; background: var(--green-soft); color: var(--green); border-radius: 10px; height: 54px; overflow: hidden; }
-.profit > div { padding: 7px 10px; min-width: 0; }
-.profit > div + div { border-left: 1px solid color-mix(in srgb, var(--green) 18%, transparent); }
-.profit small { display: block; font-size: 11px; font-weight: 600; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; letter-spacing: .03em; }
-.profit b { font: 800 18px/1.25 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.profit { background: var(--green-soft); color: var(--green); border-radius: 10px; height: 58px; padding: 8px 12px; overflow: hidden; }
+.profit small { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; opacity: .85; }
+.profit b { font: 800 21px/1.25 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.profit .to { opacity: .55; font-weight: 600; margin: 0 6px; }
 .na { background: var(--paper-2); color: var(--faint); }
-.meta { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; height: 18px;
-  -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); mask-image: linear-gradient(90deg, #000 82%, transparent); }
-.meta span { display: inline-flex; align-items: center; gap: 3px; flex: none; }
-.meta svg.i { width: 13px; height: 13px; }
-.meta .warn { color: var(--amber); font-weight: 700; }
-.meta .star svg { fill: var(--yellow); stroke: #b38f00; }
-.actions { margin-top: auto; display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 6px; }
-.btn { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 38px; border-radius: 10px;
-  text-decoration: none; font: 700 13px/1 var(--body); background: var(--chip); color: var(--ink); white-space: nowrap; cursor: pointer;
+.actions { margin-top: auto; display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; }
+.btn { display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; border-radius: 10px;
+  text-decoration: none; font: 700 14px/1 var(--body); background: var(--chip); color: var(--ink); white-space: nowrap; cursor: pointer;
   transition: background-color 200ms ease, color 200ms ease, transform 160ms var(--ease-out); }
 .btn:active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) { .btn:hover { background: color-mix(in srgb, var(--chip) 80%, var(--ink)); } }
-.btn.main { background: var(--ink); color: var(--paper); overflow: hidden; }
+.btn.main { background: var(--ink); color: var(--paper); }
 @media (hover: hover) and (pointer: fine) { .btn.main:hover { background: color-mix(in srgb, var(--ink) 85%, var(--red)); } }
-.btn.main .lbl { display: inline-flex; align-items: center; gap: 6px; transition: opacity 200ms ease, filter 200ms ease, transform 200ms var(--ease-out); }
-.btn.main .lbl-seen { position: absolute; inset: 0; justify-content: center; opacity: 0; filter: blur(3px); transform: translateY(6px); }
 .card.is-seen .btn.main { background: var(--seen); color: #fff; }
-.card.is-seen .btn.main .lbl-open { opacity: 0; filter: blur(3px); transform: translateY(-6px); }
-.card.is-seen .btn.main .lbl-seen { opacity: 1; filter: none; transform: none; }
 .btn[aria-disabled="true"] { opacity: .38; pointer-events: none; }
+.meta { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12.5px; height: 18px; }
+.meta span { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.meta svg.i { width: 13px; height: 13px; }
+.meta .warn { color: var(--amber); font-weight: 700; }
 .empty { text-align: center; color: var(--muted); padding: 80px 20px; }
 .empty b { display: block; color: var(--ink); font: 800 22px/1.2 var(--display); margin-bottom: 6px; }
+.empty button { margin-top: 14px; }
+/* Filters panel: anchored under its button, scales from there. */
+.fwrap { position: relative; }
+.badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font-size: 11px; display: inline-grid; place-items: center; }
+.panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: min(380px, calc(100vw - 28px)); background: var(--card); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-2); padding: 16px; transform-origin: top right;
+  transition: transform 180ms var(--ease-out), opacity 180ms var(--ease-out); }
+.panel[hidden] { display: block; opacity: 0; transform: scale(.96) translateY(-4px); pointer-events: none; visibility: hidden;
+  transition: transform 120ms var(--ease-out), opacity 120ms var(--ease-out), visibility 0s 120ms; }
+.panel h3 { margin: 0 0 12px; font: 800 17px/1 var(--display); }
+.f { display: grid; gap: 6px; margin-bottom: 14px; }
+.f > label, .f > .lbl { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.f input, .f select { width: 100%; font: 500 15px/1.3 var(--body); color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+.f input:focus, .f select:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--yellow) 60%, transparent); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--chip); padding: 3px; border-radius: 10px; gap: 2px; }
+.seg button { font: 600 13px/1 var(--body); border: 0; height: 32px; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease; }
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: var(--shadow-1); }
+.panel-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 4px; }
+.link { font: 700 13px/1 var(--body); border: 0; background: none; color: var(--muted); cursor: pointer; padding: 8px 0; text-decoration: underline; text-underline-offset: 3px; }
+.go { font: 700 14px/1 var(--body); border: 0; border-radius: 10px; height: 38px; padding: 0 16px; background: var(--ink); color: var(--paper); cursor: pointer; transition: transform 160ms var(--ease-out); }
+.go:active { transform: scale(.97); }
 @media (max-width: 760px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) {
   body { font-size: 16px; } .bar { padding: 9px 14px; } main { padding: 14px 14px 100px; }
   .stat b { font-size: 21px; } .grid { grid-template-columns: 1fr; }
-  #tools { width: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
+  .f input, .f select { font-size: 16px; }
 }
 </style>
 </head>
@@ -239,18 +259,21 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Affaires</title>
 <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="toast-btn" type="button">Annuler</button></div>
 <script>
 """ + _ICONS_JS + r"""
+const VINTED = """ + '"' + VINTED_LOGO + '"' + r""";
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const state = { deals: [], lastId: 0, platform: "all", sort: "new", showHidden: false,
-  sound: localStorage.getItem("sound") === "1", unseenTab: 0 };
+const DEFAULT_FILTERS = { q: "", platform: "all", seen: "all", priceMin: "", priceMax: "", profitMin: "", discountMin: "", sort: "new" };
+const saved = (() => { try { return JSON.parse(localStorage.getItem("filters") || "{}"); } catch (e) { return {}; } })();
+const state = { deals: [], lastId: 0, showHidden: false, sound: localStorage.getItem("sound") === "1", unseenTab: 0,
+  f: { ...DEFAULT_FILTERS, ...saved }, panelOpen: false };
 const grid = document.getElementById("grid");
 const nodes = new Map();  // deal id -> { el, sig }
 const eur = n => n == null ? "" : n.toLocaleString("fr-FR", { style: "currency", currency: "EUR",
   minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: n % 1 ? 2 : 0 });
-const signed = n => (n >= 0 ? "+" : "") + eur(n);
+const signed = n => (n >= 0 ? "+" : "−") + eur(Math.abs(n));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const safeUrl = u => /^https:\/\//.test(u || "") ? u : "";
-const CONDITIONS = { new_with_tags: "Neuf avec étiquette", new_without_tags: "Neuf sans étiquette",
-  new: "Neuf", very_good: "Très bon état", good: "Bon état", satisfactory: "Satisfaisant" };
+const norm = s => String(s ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const num = v => v === "" || v == null ? null : Number(String(v).replace(",", "."));
 
 function ago(ts) {
   const s = Math.max(0, Date.now() / 1000 - ts);
@@ -269,26 +292,25 @@ function linkBtn(url, inner, cls = "", attrs = "") {
 function cardHtml(d) {
   const l = d.listing || {}, n = d.negotiation, p = d.profit, set = d.set || {};
   const photo = safeUrl(l.image)
-    ? `<img src="${esc(l.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="this.classList.add('ok')">`
+    ? `<img class="shot" src="${esc(l.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="this.classList.add('ok')">`
     : `<div class="none">${ic("box")}</div>`;
+  const src = l.platform === "leboncoin" ? `<span class="src-text">LeBonCoin</span>`
+    : `<img class="src" src="${VINTED}" alt="Vinted" title="Vinted">`;
+  // Condition and seller rating are still used by the filters, just not shown.
   const meta = [`<span>${ic("clock")}<span class="ago">${ago(d.ts)}</span></span>`];
+  if (l.favourites) meta.push(`<span>${ic("heart")}${l.favourites}</span>`);
   if (d.discount_pct >= 45 && (l.seller_reviews ?? 99) < 10)
     meta.push(`<span class="warn" title="Grosse remise et vendeur avec peu d'avis : vérifie avant de payer">${ic("alert")}À vérifier</span>`);
-  if (l.seller_rating != null) meta.push(`<span class="star">${ic("star")}${String(l.seller_rating).replace(".", ",")}${l.seller_reviews != null ? ` (${l.seller_reviews})` : ""}</span>`);
-  if (l.favourites) meta.push(`<span>${ic("heart")}${l.favourites}</span>`);
-  if (CONDITIONS[l.condition]) meta.push(`<span>${esc(CONDITIONS[l.condition])}</span>`);
-  if (l.seller_is_pro) meta.push("<span>Pro</span>");
   const nego = n ? `${ic("tag")}<span>Vise <b>${eur(n.target)}</b> (−${n.pct} %) · ouvre à <b>${eur(n.opening)}</b></span>`
                  : `${ic("tag")}<span>Pas d'estimation de négo</span>`;
   const profit = p
-    ? `<div class="profit"><div><small>Prix affiché</small><b>${signed(p.profit_listed)}</b></div><div><small>Négocié · ROI ${p.roi_target} %</small><b>${signed(p.profit_target)}</b></div></div>`
-    : `<div class="profit na"><div><small>Bénéfice</small><b>-</b></div><div><small>Négocié</small><b>-</b></div></div>`;
+    ? `<div class="profit" title="Sans négo – avec négo"><small>Bénéfice</small><b>${signed(p.profit_listed)}<span class="to">–</span>${signed(p.profit_target)}</b></div>`
+    : `<div class="profit na"><small>Bénéfice</small><b>-</b></div>`;
   return `
     <div class="photo">${photo}
-      ${d.discount_pct != null ? `<span class="pill off">−${Math.round(d.discount_pct)} %</span>` : ""}
-      <span class="pill where">${l.platform === "leboncoin" ? "LeBonCoin" : "Vinted"}</span>
-      <span class="pill seen-tag">${ic("eye")}Déjà vu</span>
-      <button class="hide" type="button" data-act="toggle-hide"></button>
+      ${d.discount_pct != null ? `<span class="off">−${Math.round(d.discount_pct)} %</span>` : ""}
+      ${src}
+      <div class="ctl"><span class="seen-tag">${ic("eye")}Déjà vu</span><button class="hide" type="button" data-act="toggle-hide"></button></div>
     </div>
     <div class="body">
       <div class="set"><b>${esc(set.id || "")}</b>${set.id ? " · " : ""}${esc(set.name || "Set")}</div>
@@ -298,12 +320,12 @@ function cardHtml(d) {
         ${d.previous_price ? `<span class="drop">${ic("trend-down")}${eur(d.previous_price)}</span>` : ""}</div>
       <div class="nego${n ? "" : " na"}">${nego}</div>
       ${profit}
-      <div class="meta">${meta.join("")}</div>
       <div class="actions">
-        ${linkBtn(l.url, `<span class="lbl lbl-open">${ic("external")}Annonce</span><span class="lbl lbl-seen">${ic("eye")}Déjà vu</span>`, "main", 'data-act="seen"')}
+        ${linkBtn(l.url, `${ic("external")}Annonce`, "main", 'data-act="seen"')}
         ${linkBtn(set.link, `${ic("box")}Set`)}
         ${linkBtn(l.seller_url, `${ic("user")}Vendeur`)}
       </div>
+      <div class="meta">${meta.join("")}</div>
     </div>`;
 }
 
@@ -322,11 +344,35 @@ function patch(el, d) {
   el.querySelector(".ago").textContent = ago(d.ts);
 }
 
+function activeFilters() {
+  const f = state.f;
+  return ["q", "priceMin", "priceMax", "profitMin", "discountMin"].filter(k => String(f[k]).trim() !== "").length
+    + (f.platform !== "all") + (f.seen !== "all");
+}
+
 function visible() {
-  let list = state.deals.filter(d => (state.platform === "all" || d.listing?.platform === state.platform)
-    && (state.showHidden ? d.hidden : !d.hidden));
-  if (state.sort === "profit") list = [...list].sort((a, b) => (b.profit?.profit_target ?? -1e9) - (a.profit?.profit_target ?? -1e9));
-  return list;
+  const f = state.f, q = norm(f.q.trim());
+  const pMin = num(f.priceMin), pMax = num(f.priceMax), gain = num(f.profitMin), off = num(f.discountMin);
+  let list = state.deals.filter(d => {
+    const l = d.listing || {};
+    if (state.showHidden ? !d.hidden : d.hidden) return false;
+    if (f.platform !== "all" && l.platform !== f.platform) return false;
+    if (f.seen === "unseen" && d.seen) return false;
+    if (f.seen === "seen" && !d.seen) return false;
+    if (pMin != null && !(l.price >= pMin)) return false;
+    if (pMax != null && !(l.price <= pMax)) return false;
+    if (gain != null && !((d.profit?.profit_target ?? -Infinity) >= gain)) return false;
+    if (off != null && !((d.discount_pct ?? -Infinity) >= off)) return false;
+    if (q && !norm(`${l.title} ${d.set?.id ?? ""} ${d.set?.name ?? ""}`).includes(q)) return false;
+    return true;
+  });
+  const by = {
+    profit: (a, b) => (b.profit?.profit_target ?? -1e9) - (a.profit?.profit_target ?? -1e9),
+    discount: (a, b) => (b.discount_pct ?? -1e9) - (a.discount_pct ?? -1e9),
+    "price-asc": (a, b) => (a.listing?.price ?? 1e9) - (b.listing?.price ?? 1e9),
+    "price-desc": (a, b) => (b.listing?.price ?? -1e9) - (a.listing?.price ?? -1e9),
+  }[f.sort];
+  return by ? [...list].sort(by) : list;
 }
 
 function render({ stagger = false, fresh = new Set() } = {}) {
@@ -377,8 +423,13 @@ function render({ stagger = false, fresh = new Set() } = {}) {
   }
   const empty = document.getElementById("empty");
   empty.hidden = list.length > 0;
-  empty.innerHTML = state.showHidden ? "<b>Aucune annonce masquée</b>Les annonces que tu masques arrivent ici."
-    : "<b>Aucune affaire pour l'instant</b>Les nouvelles affaires s'affichent ici toutes seules.";
+  if (!list.length) {
+    const filtered = activeFilters() > 0;
+    empty.innerHTML = state.showHidden ? "<b>Aucune annonce masquée</b>Les annonces que tu masques arrivent ici."
+      : filtered ? `<b>Aucune affaire avec ces filtres</b>Élargis les filtres pour en voir plus.<br><button class="go" type="button" id="clear">Effacer les filtres</button>`
+      : "<b>Aucune affaire pour l'instant</b>Les nouvelles affaires s'affichent ici toutes seules.";
+    document.getElementById("clear")?.addEventListener("click", clearFilters);
+  }
   const shown = state.deals.filter(d => !d.hidden);
   const best = Math.max(...shown.map(d => d.profit?.profit_target ?? -Infinity));
   document.getElementById("s-best").textContent = isFinite(best) ? signed(best) : "-";
@@ -403,9 +454,7 @@ async function send(id, what) {
   } catch (e) { setLive(false); toast("Le bot ne répond pas, réessaie dans un instant."); }
 }
 
-function setHidden(d, hidden) {
-  d.hidden = hidden; render(); send(d.id, hidden ? "hide" : "unhide");
-}
+function setHidden(d, hidden) { d.hidden = hidden; render(); send(d.id, hidden ? "hide" : "unhide"); }
 
 grid.addEventListener("click", e => {
   const el = e.target.closest("[data-act]");
@@ -442,17 +491,64 @@ function chip(html, pressed, onclick, label) {
   if (label) b.setAttribute("aria-label", label);
   return b;
 }
-const sep = () => Object.assign(document.createElement("span"), { className: "sep" });
+
+// ---- Filters --------------------------------------------------------------------------------
+const SORTS = [["new", "Plus récentes"], ["profit", "Meilleur bénéfice"], ["discount", "Plus grosse remise"], ["price-asc", "Prix croissant"], ["price-desc", "Prix décroissant"]];
+const fwrap = document.createElement("div");
+fwrap.className = "fwrap";
+fwrap.innerHTML = `
+  <button type="button" class="chip" id="fbtn" aria-expanded="false" aria-controls="panel"></button>
+  <div class="panel" id="panel" hidden role="dialog" aria-label="Filtres">
+    <h3>Filtrer et trier</h3>
+    <div class="f"><label for="f-q">Recherche</label><input id="f-q" type="search" placeholder="Titre ou numéro de set" autocomplete="off"></div>
+    <div class="f"><label for="f-sort">Trier par</label><select id="f-sort">${SORTS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
+    <div class="f"><span class="lbl">Prix de l'annonce</span><div class="two">
+      <input id="f-priceMin" type="number" inputmode="decimal" min="0" placeholder="Min €" aria-label="Prix minimum">
+      <input id="f-priceMax" type="number" inputmode="decimal" min="0" placeholder="Max €" aria-label="Prix maximum"></div></div>
+    <div class="two">
+      <div class="f"><label for="f-profitMin">Bénéfice min</label><input id="f-profitMin" type="number" inputmode="decimal" placeholder="€"></div>
+      <div class="f"><label for="f-discountMin">Remise min</label><input id="f-discountMin" type="number" inputmode="decimal" placeholder="%"></div>
+    </div>
+    <div class="f"><span class="lbl">Site</span><div class="seg" data-key="platform">
+      <button type="button" data-v="all">Tous</button><button type="button" data-v="vinted">Vinted</button><button type="button" data-v="leboncoin">LeBonCoin</button></div></div>
+    <div class="f"><span class="lbl">Annonces</span><div class="seg" data-key="seen">
+      <button type="button" data-v="all">Toutes</button><button type="button" data-v="unseen">Pas vues</button><button type="button" data-v="seen">Déjà vues</button></div></div>
+    <div class="panel-foot"><button type="button" class="link" id="f-reset">Effacer les filtres</button><button type="button" class="go" id="f-close">Voir <span id="f-count">0</span> affaires</button></div>
+  </div>`;
+const panel = fwrap.querySelector("#panel"), fbtn = fwrap.querySelector("#fbtn");
+
+function syncPanel() {
+  for (const k of ["q", "priceMin", "priceMax", "profitMin", "discountMin", "sort"]) {
+    const el = panel.querySelector(`#f-${k}`);
+    if (document.activeElement !== el) el.value = state.f[k];
+  }
+  panel.querySelectorAll(".seg").forEach(seg => seg.querySelectorAll("button").forEach(b =>
+    b.setAttribute("aria-pressed", state.f[seg.dataset.key] === b.dataset.v)));
+  panel.querySelector("#f-count").textContent = visible().length;
+}
+function setFilter(k, v) { state.f[k] = v; localStorage.setItem("filters", JSON.stringify(state.f)); render(); }
+function clearFilters() { state.f = { ...DEFAULT_FILTERS }; localStorage.setItem("filters", JSON.stringify(state.f)); render(); }
+function openPanel(open) {
+  state.panelOpen = open; panel.hidden = !open; fbtn.setAttribute("aria-expanded", open);
+  if (open) { syncPanel(); setTimeout(() => panel.querySelector("#f-q").focus(), 50); }
+}
+panel.addEventListener("input", e => { const k = e.target.id?.slice(2); if (k in DEFAULT_FILTERS) setFilter(k, e.target.value); });
+panel.addEventListener("click", e => { const b = e.target.closest(".seg button"); if (b) setFilter(b.closest(".seg").dataset.key, b.dataset.v); });
+panel.querySelector("#f-reset").onclick = clearFilters;
+panel.querySelector("#f-close").onclick = () => openPanel(false);
+fbtn.onclick = () => openPanel(!state.panelOpen);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && state.panelOpen) { openPanel(false); fbtn.focus(); } });
+document.addEventListener("pointerdown", e => { if (state.panelOpen && !fwrap.contains(e.target)) openPanel(false); });
 
 function renderTools() {
-  const count = p => state.deals.filter(d => !d.hidden && (p === "all" || d.listing?.platform === p)).length;
-  document.getElementById("tools").replaceChildren(
-    ...[["all", "Tout"], ["vinted", "Vinted"], ["leboncoin", "LeBonCoin"]].map(([k, label]) =>
-      chip(`${label} <span class="n">${count(k)}</span>`, state.platform === k, () => { state.platform = k; render(); })),
-    sep(),
-    chip("Récentes", state.sort === "new", () => { state.sort = "new"; render(); }),
-    chip("Meilleur bénéfice", state.sort === "profit", () => { state.sort = "profit"; render(); }),
-    sep(),
+  const n = activeFilters();
+  fbtn.innerHTML = `${ic("sliders")}Filtres${n ? ` <span class="badge">${n}</span>` : ""}`;
+  fbtn.setAttribute("aria-pressed", n > 0);
+  if (state.panelOpen) syncPanel();
+  const tools = document.getElementById("tools");
+  if (!tools.contains(fwrap)) tools.prepend(fwrap);
+  tools.querySelectorAll(":scope > .chip").forEach(c => c.remove());
+  tools.append(
     chip(`${ic("eye-off")}Masquées <span class="n">${state.deals.filter(d => d.hidden).length}</span>`, state.showHidden, () => { state.showHidden = !state.showHidden; render({ stagger: true }); }),
     chip(state.sound ? ic("bell") : ic("bell-off"), state.sound, () => {
       state.sound = !state.sound; localStorage.setItem("sound", state.sound ? "1" : "0");
