@@ -6,7 +6,7 @@
 > target and resale profit.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![Tests](https://img.shields.io/badge/tests-94%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-97%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-PolyForm--NC--1.0.0-orange)
 
 ## Demo
@@ -184,12 +184,19 @@ window. The bot does not try to solve it itself.
 `http://127.0.0.1:8091`. Discord becomes optional: leave the webhooks empty
 and use the page instead.
 
-- Every deal as a card: photo, set, price against the reference price, the
-  negotiation target and the profit as listed and negotiated.
+- Every deal as a card of the same size: photo cropped to a fixed frame, set,
+  price against the reference price, the negotiation target and the profit
+  as listed and negotiated.
+- Buttons to the listing, the set's reference page and the seller. A listing
+  you opened turns grey and is labeled "Déjà vu". Any card can be hidden.
 - New deals appear by themselves within 15 seconds, with an optional sound
   and a counter in the tab title.
 - Filter by platform, sort by newest or best profit. Light and dark mode,
   readable on a phone.
+- A settings page (`/reglages`) edits `config.yaml` with validation, keeps the
+  previous file as `config.yaml.bak` and restarts the bot to apply it.
+
+The interface is in French, like the sites it watches.
 
 To open it from your phone, keep `host: 127.0.0.1` and publish the port on
 your private network, for example with `tailscale serve --bg 8091`. Deals
@@ -260,7 +267,7 @@ src/lego_scraper/
 ├── notifier.py     Discord embeds and rate-limited delivery
 ├── config.py       strict config schema
 └── sources/        vinted.py, leboncoin.py
-tests/              94 tests, real listing titles as fixtures
+tests/              97 tests, real listing titles as fixtures
 data/legos.json     reference database (593 sets)
 ```
 
@@ -293,7 +300,7 @@ ruff check src tests
 - Discord rate limits are respected. Rejected listings come as a digest
   instead of one message each.
 - A set with no reference price no longer crashes the whole cycle.
-- 94 tests, strict config, a real CLI, a deals website and a local JSON API.
+- 97 tests, strict config, a real CLI, a deals website and a local JSON API.
 
 ## Learnings
 

@@ -109,7 +109,8 @@ async def test_http_server_end_to_end(api):
 
 async def test_home_is_the_deals_site(api):
     page = await api([]).handle("/", {})
-    assert isinstance(page, Html) and "Lego deals" in page
+    assert isinstance(page, Html) and "Lego Affaires" in page
+    assert "Réglages" in await api([]).handle("/reglages", {})
 
 
 async def test_posted_deals_feed(api, store):
@@ -146,3 +147,62 @@ def test_old_alerts_are_backfilled(tmp_path):
     assert [d["listing"]["title"] for d in deals] == ["Old deal"]
     store.close()
     assert Store(db).recent_deals() == deals  # not backfilled twice
+
+
+def test_seen_and_hidden_flags(api, store):
+    store.record_deal("vinted", "1", {"listing": {"title": "A"}})
+    a = api([])
+    deal_id = store.recent_deals()[0]["id"]
+    assert not store.recent_deals()[0]["seen"]
+    a.handle_post(f"/api/deals/{deal_id}/seen", {})
+    a.handle_post(f"/api/deals/{deal_id}/hide", {})
+    d = store.recent_deals()[0]
+    assert d["seen"] and d["hidden"]
+    a.handle_post(f"/api/deals/{deal_id}/unhide", {})
+    assert not store.recent_deals()[0]["hidden"]
+    with pytest.raises(HttpError) as e:
+        a.handle_post("/api/deals/999/seen", {})
+    assert e.value.status == 404
+
+
+async def test_settings_are_saved_and_validated(api, tmp_path):
+    import yaml
+
+    from lego_scraper.config import load_config
+
+    path = tmp_path / "config.yaml"
+    path.write_text("deal:\n  min_profit: 5\n", encoding="utf-8")
+    restarted = []
+    a = api([])
+    a.config = load_config(path)
+    a.on_config_saved = lambda: restarted.append(True)
+
+    current = (await a.handle("/api/config", {}))["config"]
+    assert current["deal"]["min_profit"] == 5
+    current["deal"]["min_profit"] = 12
+    current["filters"]["discount"]["max_by_reference"] = {"200": 60}
+    result = a.handle_post("/api/config", {"config": current})
+    assert result == {"ok": True, "restarting": True}
+    saved = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert saved["deal"]["min_profit"] == 12
+    assert load_config(path).filters.discount.max_by_reference == {200: 60}
+    assert (tmp_path / "config.yaml.bak").read_text(encoding="utf-8").startswith("deal:")
+
+    current["filters"]["discount"]["min"] = 90  # above max: rejected, file untouched
+    with pytest.raises(HttpError) as e:
+        a.handle_post("/api/config", {"config": current})
+    assert e.value.status == 400
+    assert load_config(path).deal.min_profit == 12
+
+
+async def test_post_needs_the_custom_header(api):
+    handler = make_handler(api([]))
+    server = await asyncio.start_server(handler, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    async with server:
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        writer.write(b"POST /api/deals/1/seen HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}")
+        await writer.drain()
+        raw = await reader.read()
+        writer.close()
+    assert raw.startswith(b"HTTP/1.1 403")

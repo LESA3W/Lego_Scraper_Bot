@@ -1,5 +1,5 @@
 @echo off
-rem Lego Scraper kept alive: restarted 10 s after any exit.
+rem Lego Scraper kept alive: restarted 5 s after any exit.
 rem Run by the scheduled task "LegoScraper" (at logon). Do not add "pause" here.
 rem Logs: bot.log (rotated by the bot) and loop.log (exit codes, crash traces).
 setlocal
@@ -24,5 +24,6 @@ echo %date% %time% loop started in %ROOT% >> "%ROOT%\loop.log"
 set CODE=%ERRORLEVEL%
 echo %date% %time% lego-scraper exited with code %CODE%, restarting >> "%ROOT%\loop.log"
 rem Code 2 = invalid config: no point retrying every few seconds.
-if "%CODE%"=="2" (timeout /t 300 /nobreak >nul) else (timeout /t 10 /nobreak >nul)
+rem ping instead of timeout: timeout refuses to run without an interactive console.
+if "%CODE%"=="2" (ping -n 301 127.0.0.1 >nul) else (ping -n 6 127.0.0.1 >nul)
 goto loop

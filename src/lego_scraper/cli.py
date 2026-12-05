@@ -68,6 +68,15 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
         runners.append(PlatformRunner(p, source, analyzer, store, notifier, config,
                                       silent_warmup=not once))
 
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+
+    def restart_for_new_settings() -> None:
+        # The process exits cleanly; RUN_LOOP.bat (or any supervisor) starts it again
+        # with the new config.yaml a few seconds later.
+        log.info("Settings changed: restarting")
+        stop.set()
+
     web = None
     if config.web.enabled and not once:
         from lego_scraper.api import start_web
@@ -75,13 +84,11 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
         vinted = next((s for s in sources if s.name == "vinted"), None)
         try:
             web = await start_web(config, analyzer, store, vinted, config.web.host,
-                                  config.web.port)
+                                  config.web.port, on_config_saved=restart_for_new_settings)
         except OSError as e:
             log.error("Deals site not started (port %d: %s). The bot keeps scanning.",
                       config.web.port, e)
 
-    stop = asyncio.Event()
-    loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         with contextlib.suppress(NotImplementedError, RuntimeError):
             loop.add_signal_handler(sig, stop.set)

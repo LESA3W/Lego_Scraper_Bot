@@ -75,6 +75,10 @@ class Store:
         had_deals = self.db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='deals'").fetchone()
         self.db.executescript(SCHEMA)
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(deals)")}
+        for column in ("seen_at", "hidden_at"):
+            if column not in columns:
+                self.db.execute(f"ALTER TABLE deals ADD COLUMN {column} REAL")
         if not had_deals:
             self._backfill_deals()
 
@@ -105,10 +109,31 @@ class Store:
 
     def recent_deals(self, limit: int = 100, after_id: int = 0) -> list[dict]:
         rows = self.db.execute(
-            "SELECT id, ts, payload FROM deals WHERE id>? ORDER BY id DESC LIMIT ?",
+            "SELECT id, ts, payload, seen_at, hidden_at FROM deals WHERE id>? "
+            "ORDER BY id DESC LIMIT ?",
             (after_id, limit),
         ).fetchall()
-        return [{"id": i, "ts": ts, **json.loads(p)} for i, ts, p in rows]
+        return [{**json.loads(p), "id": i, "ts": ts, "seen": seen is not None,
+                 "hidden": hidden is not None} for i, ts, p, seen, hidden in rows]
+
+    def mark_deal(self, deal_id: int, *, seen: bool | None = None,
+                  hidden: bool | None = None) -> bool:
+        """Set or clear the seen / hidden flags of a deal. False if it does not exist."""
+        sets, args = [], []
+        for column, value in (("seen_at", seen), ("hidden_at", hidden)):
+            if value is not None:
+                sets.append(f"{column}=?")
+                args.append(time.time() if value else None)
+        if not sets:
+            return True
+        cur = self.db.execute(f"UPDATE deals SET {', '.join(sets)} WHERE id=?", (*args, deal_id))
+        self.db.commit()
+        return cur.rowcount > 0
+
+    def delete_deals_before(self, ts: float) -> int:
+        cur = self.db.execute("DELETE FROM deals WHERE ts<?", (ts,))
+        self.db.commit()
+        return cur.rowcount
 
     def get(self, platform: str, listing_id: str) -> SeenListing | None:
         row = self.db.execute(

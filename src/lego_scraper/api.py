@@ -5,8 +5,11 @@ with ``lego-scraper api``. Vinted has no public JSON API anymore, so this is the
 API: the same data the bot reads (the site's RSC flight), served as clean JSON.
 
     GET /                         the deals website
+    GET /reglages                 the settings page
     GET /api                      endpoint list
     GET /api/deals?after=&limit=  deals posted by the bot, newest first, plus 24 h stats
+    POST /api/deals/{id}/seen|unseen|hide|unhide
+    GET|POST /api/config          read or save config.yaml (the bot then restarts)
     GET /health                   status and version
     GET /vinted/search?q=&page=   newest listings for a query
     GET /vinted/items/{id}        description, condition and seller of one listing
@@ -24,24 +27,27 @@ import asyncio
 import contextlib
 import json
 import logging
+import time
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from lego_scraper import __version__
 from lego_scraper.analyzer import Analyzer
 from lego_scraper.catalog import LegoCatalog
-from lego_scraper.config import AppConfig
+from lego_scraper.config import AppConfig, ConfigError, save_config
 from lego_scraper.deal import estimate_negotiation, estimate_profit, listing_age_days
 from lego_scraper.models import Listing, Verdict
 from lego_scraper.serialize import to_json, verdict_json
 from lego_scraper.sources import RateLimited, SourceError
 from lego_scraper.sources.vinted import VintedSource
 from lego_scraper.store import Store
-from lego_scraper.web import DEALS_PAGE
+from lego_scraper.web import DEALS_PAGE, SETTINGS_PAGE
 
 log = logging.getLogger("api")
 
 MAX_ENRICH = 40
+STARTED = time.time()  # lets the settings page see that the bot restarted
 
 
 class HttpError(Exception):
@@ -57,11 +63,39 @@ class Html(str):
 
 class Api:
     def __init__(self, config: AppConfig, source: VintedSource | None, analyzer: Analyzer,
-                 store: Store):
+                 store: Store, on_config_saved: Callable[[], None] | None = None):
         self.config = config
         self.source = source
         self.analyzer = analyzer
         self.store = store
+        self.on_config_saved = on_config_saved  # e.g. restart the bot with the new settings
+
+    def handle_post(self, path: str, body: Any) -> Any:
+        parts = [p for p in path.split("/") if p]
+        flags = {"seen": {"seen": True}, "unseen": {"seen": False},
+                 "hide": {"hidden": True}, "unhide": {"hidden": False}}
+        if len(parts) == 4 and parts[:2] == ["api", "deals"] and parts[3] in flags:
+            if not parts[2].isdigit():
+                raise HttpError(400, "deal id must be numeric")
+            if not self.store.mark_deal(int(parts[2]), **flags[parts[3]]):
+                raise HttpError(404, "no such deal")
+            return {"ok": True}
+        if parts == ["api", "config"]:
+            if not isinstance(body, dict) or not isinstance(body.get("config"), dict):
+                raise HttpError(400, "expected {\"config\": {...}}")
+            path_on_disk = self.config.source_path
+            if path_on_disk is None:
+                raise HttpError(503, "this server was started without a config file")
+            try:
+                save_config(body["config"], path_on_disk)
+            except ConfigError as e:
+                raise HttpError(400, f"Réglage invalide : {e}") from None
+            log.info("Settings saved from the web page to %s", path_on_disk)
+            restarting = self.on_config_saved is not None
+            if restarting:
+                asyncio.get_running_loop().call_later(0.5, self.on_config_saved)
+            return {"ok": True, "restarting": restarting}
+        raise HttpError(404, "unknown endpoint, see /api")
 
     async def handle(self, path: str, query: dict[str, list[str]]) -> Any:
         def arg(name: str, default: str | None = None) -> str | None:
@@ -77,6 +111,12 @@ class Api:
         parts = [p for p in path.split("/") if p]
         if not parts:
             return Html(DEALS_PAGE)
+        if parts == ["reglages"]:
+            return Html(SETTINGS_PAGE)
+        if parts == ["api", "config"]:
+            return {"version": __version__,
+                    "config": self.config.model_dump(mode="json"),
+                    "can_restart": self.on_config_saved is not None}
         if parts == ["api"]:
             return {"name": "lego-scraper api", "version": __version__, "endpoints": [
                 "/api/deals?after=0&limit=100", "/health",
@@ -87,7 +127,7 @@ class Api:
             return self.posted_deals(int_arg("after", 0, 0, 2**62),
                                      int_arg("limit", 100, 1, 500))
         if parts == ["health"]:
-            return {"ok": True, "version": __version__}
+            return {"ok": True, "version": __version__, "started": STARTED}
         if parts[0] != "vinted":
             raise HttpError(404, "unknown endpoint, see /api")
         if self.source is None:
@@ -182,7 +222,7 @@ class Api:
 
 _STATUS = {200: "OK", 400: "Bad Request", 404: "Not Found", 405: "Method Not Allowed",
            429: "Too Many Requests", 500: "Internal Server Error", 502: "Bad Gateway",
-           503: "Service Unavailable"}
+           503: "Service Unavailable", 403: "Forbidden"}
 
 
 async def _respond(writer: asyncio.StreamWriter, status: int, body: Any,
@@ -205,18 +245,37 @@ def make_handler(api: Api):
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
             request_line = await asyncio.wait_for(reader.readline(), timeout=10)
-            end_of_headers = (b"\r\n", b"\n", b"")
-            while (await asyncio.wait_for(reader.readline(), timeout=10)) not in end_of_headers:
-                pass  # headers are not needed
+            headers: dict[str, str] = {}
+            while True:
+                line = await asyncio.wait_for(reader.readline(), timeout=10)
+                if not line.strip():
+                    break
+                name, _, value = line.decode("latin-1").partition(":")
+                headers[name.strip().lower()] = value.strip()
             try:
                 method, target, _ = request_line.decode("latin-1").split(" ", 2)
             except ValueError:
                 return await _respond(writer, 400, {"error": "malformed request"})
-            if method != "GET":
-                return await _respond(writer, 405, {"error": "only GET is supported"})
             url = urlsplit(target)
             try:
-                body = await api.handle(url.path, parse_qs(url.query))
+                if method == "GET":
+                    body = await api.handle(url.path, parse_qs(url.query))
+                elif method == "POST":
+                    # A custom header cannot be sent cross-site without a CORS preflight,
+                    # which this server never grants: other web pages cannot post here.
+                    if headers.get("x-lego") != "1":
+                        raise HttpError(403, "missing X-Lego header")
+                    length = int(headers.get("content-length") or 0)
+                    if length > 200_000:
+                        raise HttpError(400, "body too large")
+                    raw = await asyncio.wait_for(reader.readexactly(length), timeout=10)
+                    try:
+                        payload = json.loads(raw or b"null")
+                    except json.JSONDecodeError:
+                        raise HttpError(400, "body is not JSON") from None
+                    body = api.handle_post(url.path, payload)
+                else:
+                    raise HttpError(405, "only GET and POST are supported")
                 await _respond(writer, 200, body)
             except HttpError as e:
                 await _respond(writer, e.status, {"error": str(e)}, e.headers)
@@ -239,8 +298,9 @@ def make_handler(api: Api):
 
 
 async def start_web(config: AppConfig, analyzer: Analyzer, store: Store,
-                    source: VintedSource | None, host: str, port: int) -> asyncio.Server:
-    api = Api(config, source, analyzer, store)
+                    source: VintedSource | None, host: str, port: int,
+                    on_config_saved: Callable[[], None] | None = None) -> asyncio.Server:
+    api = Api(config, source, analyzer, store, on_config_saved)
     server = await asyncio.start_server(make_handler(api), host, port)
     log.info("Deals site on http://%s:%d", "127.0.0.1" if host == "0.0.0.0" else host, port)
     return server

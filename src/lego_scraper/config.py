@@ -138,6 +138,7 @@ class AppConfig(_Strict):
     paths: PathsConfig = Field(default_factory=PathsConfig)
 
     base_dir: Path = Field(default=Path("."), exclude=True)
+    source_path: Path | None = Field(default=None, exclude=True)
 
     @model_validator(mode="after")
     def _check(self) -> AppConfig:
@@ -191,4 +192,32 @@ def load_config(path: Path | str = "config.yaml", env_file: Path | str | None = 
     except ValidationError as e:
         raise ConfigError(f"Invalid {path.name}:\n{e}") from e
     config.base_dir = path.parent
+    config.source_path = path
+    return config
+
+
+def save_config(raw: dict, path: Path) -> AppConfig:
+    """Validate ``raw`` and write it to ``path``, keeping the previous file as ``.bak``.
+
+    Raises ConfigError without touching the file if the new settings are invalid.
+    """
+    try:
+        config = AppConfig.model_validate(raw)
+    except ValidationError as e:
+        problems = "; ".join(
+            f"{'.'.join(str(x) for x in err['loc'])}: {err['msg']}" for err in e.errors())
+        raise ConfigError(problems) from e
+    path = Path(path)
+    data = config.model_dump(mode="json")
+    text = ("# Saved from the settings page. The previous version is in "
+            f"{path.name}.bak\n# Webhook URLs stay in .env.\n\n"
+            + yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+    if path.exists():
+        path.with_name(path.name + ".bak").write_text(path.read_text(encoding="utf-8"),
+                                                      encoding="utf-8")
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
+    config.base_dir = path.parent
+    config.source_path = path
     return config
