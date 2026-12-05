@@ -16,8 +16,10 @@ scan:
   max_enrich_per_cycle: 15   # listing detail pages opened per cycle at most
 
 filters:
+  min_price: null            # e.g. 20: reject every listing under 20 €
   banned_words: true         # reject scams and junk (incomplete, empty box, custom, bulk lot...)
   extra_banned_words: []     # your own words, e.g. ["polybag"]
+  ignored_banned_words: []   # built-in words to switch off, e.g. ["custom"]
   multiple_sets: reject      # 3+ set numbers in one listing: "reject" (bulk lot) or "best"
 
   discount:

@@ -143,21 +143,26 @@ def _strip_safe(text: str) -> str:
 
 
 def check_text(
-    title: str, description: str = "", extra_banned: list[str] | None = None
+    title: str, description: str = "", extra_banned: list[str] | None = None,
+    ignored: list[str] | None = None,
 ) -> TextCheck:
-    """Return whether the listing text is free of scam/junk signals, and what was found."""
+    """Return whether the listing text is free of scam/junk signals, and what was found.
+
+    ``ignored`` switches off built-in words from BANNED_PHRASES and BANNED_IN_TITLE.
+    """
     norm_title = _strip_safe(normalize(title))
     norm_all = _strip_safe(normalize(f"{title}\n{description}"))
+    off = {normalize(w) for w in ignored or []}
 
     hits: list[str] = []
     for phrase, pattern in _BANNED:
-        if pattern.search(norm_all):
+        if phrase not in off and pattern.search(norm_all):
             hits.append(phrase)
     for phrase in extra_banned or []:
-        if phrase_pattern(phrase).search(norm_all):
+        if phrase.strip() and phrase_pattern(phrase).search(norm_all):
             hits.append(phrase)
     for phrase, pattern in _BANNED_TITLE:
-        if pattern.search(norm_title):
+        if phrase not in off and pattern.search(norm_title):
             hits.append(f"{phrase} (title)")
     for pattern in BANNED_LOT_PATTERNS:
         m = pattern.search(norm_all)

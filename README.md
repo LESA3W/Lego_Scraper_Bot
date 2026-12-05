@@ -6,7 +6,7 @@
 > target and resale profit.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![Tests](https://img.shields.io/badge/tests-97%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-99%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-PolyForm--NC--1.0.0-orange)
 
 ## Demo
@@ -193,7 +193,9 @@ and use the page instead.
   and a counter in the tab title.
 - Filter by platform, sort by newest or best profit. Light and dark mode,
   readable on a phone.
-- A settings page (`/reglages`) edits `config.yaml` with validation, keeps the
+- A settings page (`/reglages`) for every option, including a minimum listing
+  price and the built-in banned words (each one can be switched off). It edits
+  `config.yaml` with validation, keeps the
   previous file as `config.yaml.bak` and restarts the bot to apply it.
 
 The interface is in French, like the sites it watches.
@@ -267,7 +269,7 @@ src/lego_scraper/
 ├── notifier.py     Discord embeds and rate-limited delivery
 ├── config.py       strict config schema
 └── sources/        vinted.py, leboncoin.py
-tests/              97 tests, real listing titles as fixtures
+tests/              99 tests, real listing titles as fixtures
 data/legos.json     reference database (593 sets)
 ```
 
@@ -300,7 +302,7 @@ ruff check src tests
 - Discord rate limits are respected. Rejected listings come as a digest
   instead of one message each.
 - A set with no reference price no longer crashes the whole cycle.
-- 97 tests, strict config, a real CLI, a deals website and a local JSON API.
+- 99 tests, strict config, a real CLI, a deals website and a local JSON API.
 
 ## Learnings
 

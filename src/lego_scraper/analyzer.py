@@ -22,6 +22,7 @@ NEW_CONDITIONS = {Condition.NEW, Condition.NEW_WITH_TAGS, Condition.NEW_WITHOUT_
 # Reasons, in the order they are checked.
 REASONS = {
     "missing_price": "No price",
+    "too_cheap": "Price below the configured minimum",
     "no_set_id": "No known Lego set number",
     "multiple_sets": "Several sets in one listing (bulk lot)",
     "banned_words": "Scam or junk keywords",
@@ -56,6 +57,9 @@ class Analyzer:
 
         if not listing.price or listing.price <= 0:
             return self._reject(listing, "missing_price")
+        if cfg.min_price is not None and listing.price < cfg.min_price:
+            return self._reject(listing, "too_cheap",
+                                f"{listing.price:.2f} € < {cfg.min_price:g} €")
 
         matches = self.catalog.find_matches(listing.title, listing.description)
         if not matches:
@@ -70,7 +74,8 @@ class Analyzer:
         match = matches[0]
 
         if cfg.banned_words:
-            text_check = check_text(listing.title, listing.description, cfg.extra_banned_words)
+            text_check = check_text(listing.title, listing.description, cfg.extra_banned_words,
+                                    ignored=cfg.ignored_banned_words)
             if not text_check.ok:
                 return self._reject(listing, "banned_words", ", ".join(text_check.hits), match)
 

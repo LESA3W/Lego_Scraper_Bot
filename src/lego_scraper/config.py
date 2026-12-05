@@ -56,8 +56,11 @@ class SellerConfig(_Strict):
 
 
 class FiltersConfig(_Strict):
+    min_price: float | None = Field(None, ge=0, description="Reject listings cheaper than this")
     banned_words: bool = True
     extra_banned_words: list[str] = Field(default_factory=list)
+    ignored_banned_words: list[str] = Field(
+        default_factory=list, description="Built-in banned words to switch off")
     multiple_sets: Literal["reject", "best"] = "reject"
     discount: DiscountConfig = Field(default_factory=DiscountConfig)
     market: MarketConfig = Field(default_factory=MarketConfig)

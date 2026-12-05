@@ -87,3 +87,10 @@ def test_market_basis_uses_observed_prices(analyzer, store, config):
     assert v.reference_price == 34
     assert v.discount == 50
     assert "market" in v.reference_label
+
+
+def test_listings_under_the_minimum_price_are_rejected(analyzer, config):
+    config.filters.min_price = 20
+    v = analyzer.evaluate(enriched(price=15.0))
+    assert not v.accepted and v.reason == "too_cheap"
+    assert analyzer.evaluate(enriched(price=20.0)).accepted

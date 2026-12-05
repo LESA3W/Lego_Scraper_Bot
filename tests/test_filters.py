@@ -59,3 +59,11 @@ def test_scams_and_junk_are_caught(title, description, expected):
 
 def test_extra_banned_words():
     assert not check_text("Lego polybag 30654", "", ["polybag"]).ok
+
+
+def test_builtin_words_can_be_switched_off():
+    assert not check_text("Lego 75192", "Boîte abîmée sur un coin").ok
+    result = check_text("Lego 75192", "Boîte abîmée sur un coin",
+                        ignored=["abimee", "boite abimee"])
+    assert result.ok, result.hits
+    assert not check_text("Lot Lego Star Wars", "", ignored=["abimee"]).ok

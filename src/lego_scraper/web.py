@@ -1,138 +1,249 @@
 # ruff: noqa: E501
-"""The website: a deals page and a settings page. No build step, no external asset.
+"""The website: a deals page and a settings page. No build step.
 
 The interface is in French: the bot watches French resale sites for a French user.
+Fonts come from Google Fonts with system fallbacks, everything else is inline.
 """
+
+_ICONS = {
+    "tag": '<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"/>',
+    "star": '<path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.4 1.1 6.2L12 17l-5.6 3 1.1-6.2L2.9 9.4l6.3-.9z"/>',
+    "heart": '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>',
+    "alert": '<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    "bell": '<path d="M10.3 21a2 2 0 0 0 3.4 0"/><path d="M3.3 15.3A1 1 0 0 0 4 17h16a1 1 0 0 0 .7-1.7C19.4 14 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.4 6-2.7 7.3"/>',
+    "bell-off": '<path d="M10.3 21a2 2 0 0 0 3.4 0"/><path d="M17 17H4a1 1 0 0 1-.7-1.7C4.6 14 6 12.5 6 8a6 6 0 0 1 .3-1.7"/><path d="m2 2 20 20"/><path d="M8.7 3A6 6 0 0 1 18 8c0 2.7.8 4.7 1.7 6"/>',
+    "external": '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+    "box": '<path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+    "user": '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+    "eye": '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    "eye-off": '<path d="M17.9 17.9A10.4 10.4 0 0 1 12 19c-6.5 0-10-7-10-7a18 18 0 0 1 4.1-5.1M9.9 5.2A9.6 9.6 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M2 2l20 20"/>',
+    "check": '<path d="M20 6 9 17l-5-5"/>',
+    "trend-down": '<path d="M16 17h6v-6"/><path d="m22 17-8.5-8.5-5 5L2 7"/>',
+    "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "x": '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    "search": '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+}
+
+
+def _icon(name: str, cls: str = "i") -> str:
+    return f'<svg class="{cls}" viewBox="0 0 24 24" aria-hidden="true">{_ICONS[name]}</svg>'
+
+
+_ICONS_JS = "const ICONS = {" + ",".join(
+    f'"{k}": `{_icon(k)}`' for k in _ICONS) + "};\nconst ic = n => ICONS[n];\n"
 
 _HEAD = r"""<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f4f1ea">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='30' width='84' height='56' rx='10' fill='%23d01012'/><rect x='22' y='14' width='20' height='20' rx='5' fill='%23d01012'/><rect x='58' y='14' width='20' height='20' rx='5' fill='%23d01012'/></svg>">
+<meta name="theme-color" content="#f6f1e7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141210" media="(prefers-color-scheme: dark)">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='30' width='84' height='56' rx='10' fill='%23c8102e'/><rect x='22' y='14' width='20' height='20' rx='5' fill='%23c8102e'/><rect x='58' y='14' width='20' height='20' rx='5' fill='%23c8102e'/></svg>">
 <style>
 :root {
-  --bg: #f4f1ea; --card: #ffffff; --ink: #1d1b16; --muted: #6b665c; --line: #e4dfd3;
-  --red: #d01012; --green: #12823b; --green-bg: #e3f4e8; --amber: #9a5800; --amber-bg: #fdf0dc;
-  --chip: #ebe6da; --grey: #8d887e; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 14px rgba(0,0,0,.05);
+  --paper: #f6f1e7; --paper-2: #efe8da; --card: #fffdf8; --ink: #1b1813; --muted: #5f594e; --faint: #8a8376;
+  --line: #e3dccd; --red: #c8102e; --red-ink: #ffffff; --yellow: #ffcd00; --yellow-soft: #fff3c2;
+  --green: #0f7a3d; --green-soft: #e2f3e8; --amber: #8a5300; --amber-soft: #fdefd6;
+  --seen: #7d776b; --chip: #ebe3d3;
+  --shadow-1: 0 1px 0 rgba(27,24,19,.04), 0 1px 3px rgba(27,24,19,.06);
+  --shadow-2: 0 2px 4px rgba(27,24,19,.06), 0 12px 28px -8px rgba(27,24,19,.18);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --display: "Bricolage Grotesque", ui-rounded, "Segoe UI", system-ui, sans-serif;
+  --body: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #151412; --card: #201e1b; --ink: #f2efe8; --muted: #a39d91; --line: #34312c;
-    --green: #5fd38a; --green-bg: #173523; --amber: #f0b45a; --amber-bg: #3a2a12;
-    --chip: #2c2a26; --grey: #5e5a53; --shadow: none;
+    --paper: #141210; --paper-2: #1b1916; --card: #1f1c18; --ink: #f3eee4; --muted: #b0a898; --faint: #857e71;
+    --line: #322e28; --yellow-soft: #3a3010; --green: #5fd38a; --green-soft: #15301f;
+    --amber: #f2b65c; --amber-soft: #36270f; --seen: #5c574f; --chip: #2a2621;
+    --shadow-1: none; --shadow-2: 0 12px 28px -10px rgba(0,0,0,.6);
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink);
-  font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
-header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
-.bar { max-width: 1240px; margin: 0 auto; padding: 10px 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.logo { margin: 0; font-size: 19px; font-weight: 700; display: flex; align-items: center; gap: 9px; color: inherit; text-decoration: none; }
-.brick { width: 22px; height: 15px; background: var(--red); border-radius: 3px; position: relative; top: 2px; }
-.brick::before, .brick::after { content: ""; position: absolute; top: -5px; width: 7px; height: 5px; background: var(--red); border-radius: 2px 2px 0 0; }
-.brick::before { left: 3px; } .brick::after { right: 3px; }
-nav { display: flex; gap: 4px; }
-nav a { color: var(--muted); text-decoration: none; padding: 6px 10px; border-radius: 8px; font-weight: 600; }
-nav a[aria-current="page"] { color: var(--ink); background: var(--chip); }
-.live { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
-.dot.off { background: var(--red); } .dot.on { animation: pulse 2s infinite; }
-@keyframes pulse { 50% { opacity: .35 } }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.45 var(--body);
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+/* Header: a strip of brick studs, the one decorative touch. */
+header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--paper) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line); }
+header::before { content: ""; display: block; height: 5px; background: var(--red);
+  -webkit-mask: radial-gradient(circle at 6px 5px, #000 3.2px, transparent 3.6px) 0 0 / 12px 5px repeat-x, linear-gradient(#000 0 0) 0 3px / 100% 2px no-repeat;
+          mask: radial-gradient(circle at 6px 5px, #000 3.2px, transparent 3.6px) 0 0 / 12px 5px repeat-x, linear-gradient(#000 0 0) 0 3px / 100% 2px no-repeat; }
+.bar { max-width: 1280px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.logo { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none;
+  font: 800 20px/1 var(--display); letter-spacing: -.02em; }
+.logo .mark { width: 26px; height: 20px; position: relative; top: 2px; background: var(--red); border-radius: 4px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.18); }
+.logo .mark::before, .logo .mark::after { content: ""; position: absolute; top: -5px; width: 8px; height: 6px; background: var(--red); border-radius: 2px 2px 0 0; }
+.logo .mark::before { left: 4px; } .logo .mark::after { right: 4px; }
+.logo em { font-style: normal; color: var(--red); }
+header nav { display: flex; gap: 2px; background: var(--chip); padding: 3px; border-radius: 11px; }
+header nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 8px; font-weight: 600; font-size: 14px;
+  transition: color 150ms ease, background-color 150ms ease; }
+header nav a[aria-current="page"] { color: var(--ink); background: var(--card); box-shadow: var(--shadow-1); }
+.live { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); position: relative; }
+.dot.on::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--green); opacity: 0; animation: ping 2.4s var(--ease-out) infinite; }
+.dot.off { background: var(--red); }
+@keyframes ping { 0% { transform: scale(.5); opacity: .7; } 100% { transform: scale(1.4); opacity: 0; } }
 .spacer { flex: 1; }
-.chips { display: flex; gap: 6px; flex-wrap: wrap; }
-button.chip { font: inherit; font-size: 14px; border: 0; cursor: pointer; color: var(--ink); background: var(--chip); padding: 6px 12px; border-radius: 999px; }
-button.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
-main { max-width: 1240px; margin: 0 auto; padding: 16px 18px 90px; }
-svg.i { width: 16px; height: 16px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.chip { font: 600 13px/1 var(--body); border: 1px solid transparent; cursor: pointer; color: var(--ink); background: var(--chip);
+  padding: 0 12px; height: 32px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px;
+  transition: background-color 150ms ease, color 150ms ease, transform 160ms var(--ease-out); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.chip:active { transform: scale(.97); }
+.chip .n { font-variant-numeric: tabular-nums; opacity: .7; }
+.sep { width: 1px; height: 20px; background: var(--line); margin: 0 2px; }
+:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; border-radius: 6px; }
+main { max-width: 1280px; margin: 0 auto; padding: 20px 20px 100px; }
+svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.toast { position: fixed; left: 50%; bottom: 20px; z-index: 40; transform: translate(-50%, 0); display: flex; align-items: center; gap: 14px;
+  background: var(--ink); color: var(--paper); padding: 10px 10px 10px 16px; border-radius: 12px; box-shadow: var(--shadow-2); font-weight: 500;
+  transition: transform 240ms var(--ease-out), opacity 240ms var(--ease-out); }
+.toast[hidden] { display: flex; opacity: 0; transform: translate(-50%, 140%); pointer-events: none; transition-duration: 160ms; }
+.toast button { font: 700 13px/1 var(--body); border: 0; cursor: pointer; border-radius: 8px; padding: 9px 12px; background: var(--yellow); color: #1b1813;
+  transition: transform 160ms var(--ease-out); }
+.toast button:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; }
+  .toast, .toast[hidden] { transition-property: opacity; }
+}
 </style>
 """
 
-_EYE = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
-_EYE_OFF = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.9 17.9A10.4 10.4 0 0 1 12 19c-6.5 0-10-7-10-7a18 18 0 0 1 4.1-5.1M9.9 5.2A9.6 9.6 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M2 2l20 20"/></svg>'
 
-
-def _header(current: str) -> str:
+def _header(current: str, tools: bool) -> str:
     def link(href: str, label: str, key: str) -> str:
         cur = ' aria-current="page"' if key == current else ""
         return f'<a href="{href}"{cur}>{label}</a>'
     return f"""<header><div class="bar">
-  <a class="logo" href="/"><span class="brick" aria-hidden="true"></span>Lego Affaires</a>
-  <nav>{link("/", "Affaires", "deals")}{link("/reglages", "Réglages", "settings")}</nav>
-  <div class="live"><span class="dot on" id="dot"></span><span id="status">En direct</span></div>
+  <a class="logo" href="/"><span class="mark" aria-hidden="true"></span>Lego <em>Affaires</em></a>
+  <nav aria-label="Pages">{link("/", "Affaires", "deals")}{link("/reglages", "Réglages", "settings")}</nav>
+  <div class="live" role="status"><span class="dot on" id="dot"></span><span id="status">En direct</span></div>
   <div class="spacer"></div>
-  <div id="tools" class="chips"></div>
+  {'<div id="tools" class="chips"></div>' if tools else ""}
 </div></header>"""
 
 
 DEALS_PAGE = _HEAD + r"""<title>Lego Affaires</title>
 <style>
-.stats { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
-.stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 9px 14px; min-width: 130px; box-shadow: var(--shadow); }
-.stat b { display: block; font-size: 21px; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.stat span { color: var(--muted); font-size: 13px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; align-items: stretch; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow); }
-.card.fresh { animation: fresh 2.5s ease-out; }
-@keyframes fresh { from { box-shadow: 0 0 0 3px var(--green); } }
-.card.is-hidden { opacity: .55; }
-/* Every photo gets the same frame: cropped to fill it, never taller or shorter. */
-.photo { position: relative; height: 170px; background: var(--chip); flex: none; overflow: hidden; }
-.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.photo .none { position: absolute; inset: 0; display: grid; place-items: center; font-size: 36px; }
-.badge { position: absolute; top: 8px; left: 8px; background: var(--red); color: #fff; font-weight: 700; font-size: 14px; padding: 2px 9px; border-radius: 999px; }
-.where { position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,.62); color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 999px; }
-.seen-tag { position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,.62); color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 999px; display: flex; gap: 4px; align-items: center; }
-.seen-tag svg.i { width: 13px; height: 13px; vertical-align: 0; }
-.hide { position: absolute; top: 8px; right: 8px; border: 0; cursor: pointer; width: 30px; height: 30px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; }
-.hide:hover { background: rgba(0,0,0,.8); }
-.body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 7px; flex: 1; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; box-shadow: var(--shadow-1); }
+.stat b { display: block; font: 800 26px/1.1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stat span { color: var(--muted); font-size: 13px; font-weight: 500; }
+.stat.hot b { color: var(--green); }
+.grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(252px, 1fr)); gap: 16px; }
+.card { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+  display: flex; flex-direction: column; box-shadow: var(--shadow-1);
+  transition: box-shadow 200ms ease, transform 200ms var(--ease-out), border-color 200ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .card:hover { box-shadow: var(--shadow-2); transform: translateY(-2px); }
+}
+.card.enter { animation: card-in 320ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms); }
+@keyframes card-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+.card.fresh { border-color: var(--yellow); box-shadow: 0 0 0 3px var(--yellow), var(--shadow-1); }
+.card.leaving { position: absolute; margin: 0; z-index: 1; pointer-events: none; animation: card-out 170ms var(--ease-out) forwards; }
+@keyframes card-out { to { opacity: 0; transform: scale(.95); } }
+@media (prefers-reduced-motion: reduce) {
+  @keyframes card-in { from { opacity: 0; } }
+  @keyframes card-out { to { opacity: 0; } }
+  .card:hover { transform: none; }
+}
+/* Same frame for every photo: cropped to fill, so every card has the same shape. */
+.photo { position: relative; height: 168px; flex: none; background: var(--paper-2); overflow: hidden; }
+.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 300ms ease; }
+.photo img.ok { opacity: 1; }
+.photo .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); }
+.photo .none svg { width: 40px; height: 40px; stroke-width: 1.5; }
+.pill { position: absolute; display: inline-flex; align-items: center; gap: 4px; font: 700 12px/1 var(--body); padding: 5px 8px; border-radius: 999px; }
+.off { top: 10px; left: 10px; background: var(--red); color: var(--red-ink); font: 800 14px/1 var(--display); padding: 6px 9px; letter-spacing: -.01em; box-shadow: 0 2px 6px rgba(200,16,46,.35); }
+.where { bottom: 10px; left: 10px; background: rgba(20,18,16,.68); color: #fff; backdrop-filter: blur(4px); }
+.seen-tag { bottom: 10px; right: 10px; background: rgba(20,18,16,.68); color: #fff; backdrop-filter: blur(4px);
+  opacity: 0; transform: translateY(4px); transition: opacity 200ms ease, transform 200ms var(--ease-out); }
+.seen-tag svg.i { width: 13px; height: 13px; }
+.card.is-seen .seen-tag { opacity: 1; transform: none; }
+.hide { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border: 0; cursor: pointer; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; background: rgba(20,18,16,.55); backdrop-filter: blur(4px);
+  transition: background-color 150ms ease, transform 160ms var(--ease-out); }
+.hide:hover { background: rgba(20,18,16,.85); }
+.hide:active { transform: scale(.94); }
+.hide svg.i { width: 17px; height: 17px; }
+.body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 /* Fixed-height rows: whatever the text, buttons land at the same place on every card. */
 .set, .meta, .nego { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.set { color: var(--muted); font-size: 13px; height: 18px; }
-.title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; height: calc(2 * 1.3em);
+.set { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; height: 16px; }
+.set b { color: var(--ink); font-weight: 700; }
+.title { margin: 0; font: 600 15px/1.3 var(--body); height: calc(2 * 1.3em);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.prices { display: flex; align-items: baseline; gap: 8px; height: 28px; overflow: hidden; white-space: nowrap; }
-.price { font-size: 22px; font-weight: 750; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.ref { color: var(--muted); text-decoration: line-through; font-size: 14px; }
-.drop { color: var(--green); font-weight: 600; font-size: 13px; }
-.nego { background: var(--amber-bg); color: var(--amber); border-radius: 9px; padding: 0 10px; height: 30px; line-height: 30px; font-size: 14px; }
-.profit { background: var(--green-bg); color: var(--green); border-radius: 9px; padding: 6px 10px; height: 52px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
-.profit small { display: block; font-size: 12px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.profit b { font-size: 17px; font-variant-numeric: tabular-nums; }
-.na { background: var(--chip); color: var(--muted); }
-.meta { color: var(--muted); font-size: 13px; height: 18px; }
-.meta .warn { color: var(--amber); font-weight: 600; }
-.actions { margin-top: auto; display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; }
-.btn { display: flex; align-items: center; justify-content: center; gap: 5px; text-decoration: none; font-weight: 650; font-size: 14px; height: 36px; border-radius: 9px; background: var(--chip); color: var(--ink); white-space: nowrap; }
-.btn.main { background: var(--ink); color: var(--bg); }
-.btn.main.seen { background: var(--grey); color: #fff; }
-.btn[aria-disabled="true"] { opacity: .4; pointer-events: none; }
-.btn:hover { filter: brightness(1.08); }
-.empty { text-align: center; color: var(--muted); padding: 70px 20px; font-size: 16px; }
-.empty b { display: block; color: var(--ink); font-size: 19px; margin-bottom: 4px; }
-@media (max-width: 560px) { .bar { padding: 9px 12px; } main { padding: 12px 12px 80px; } .stat { flex: 1; min-width: 0; } .stat b { font-size: 18px; } }
+.prices { display: flex; align-items: baseline; gap: 8px; height: 30px; overflow: hidden; white-space: nowrap; }
+.price { font: 800 25px/1 var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.ref { color: var(--faint); text-decoration: line-through; font-size: 13px; font-variant-numeric: tabular-nums; }
+.drop { color: var(--green); font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; gap: 3px; }
+.drop svg.i { width: 13px; height: 13px; }
+.nego { display: flex; align-items: center; gap: 7px; background: var(--amber-soft); color: var(--amber); border-radius: 10px;
+  padding: 0 10px; height: 32px; font-size: 13px; font-weight: 500; }
+.nego b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.profit { display: grid; grid-template-columns: 1fr 1fr; background: var(--green-soft); color: var(--green); border-radius: 10px; height: 54px; overflow: hidden; }
+.profit > div { padding: 7px 10px; min-width: 0; }
+.profit > div + div { border-left: 1px solid color-mix(in srgb, var(--green) 18%, transparent); }
+.profit small { display: block; font-size: 11px; font-weight: 600; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; letter-spacing: .03em; }
+.profit b { font: 800 18px/1.25 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.na { background: var(--paper-2); color: var(--faint); }
+.meta { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; height: 18px;
+  -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); mask-image: linear-gradient(90deg, #000 82%, transparent); }
+.meta span { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.meta svg.i { width: 13px; height: 13px; }
+.meta .warn { color: var(--amber); font-weight: 700; }
+.meta .star svg { fill: var(--yellow); stroke: #b38f00; }
+.actions { margin-top: auto; display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 6px; }
+.btn { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 38px; border-radius: 10px;
+  text-decoration: none; font: 700 13px/1 var(--body); background: var(--chip); color: var(--ink); white-space: nowrap; cursor: pointer;
+  transition: background-color 200ms ease, color 200ms ease, transform 160ms var(--ease-out); }
+.btn:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .btn:hover { background: color-mix(in srgb, var(--chip) 80%, var(--ink)); } }
+.btn.main { background: var(--ink); color: var(--paper); overflow: hidden; }
+@media (hover: hover) and (pointer: fine) { .btn.main:hover { background: color-mix(in srgb, var(--ink) 85%, var(--red)); } }
+.btn.main .lbl { display: inline-flex; align-items: center; gap: 6px; transition: opacity 200ms ease, filter 200ms ease, transform 200ms var(--ease-out); }
+.btn.main .lbl-seen { position: absolute; inset: 0; justify-content: center; opacity: 0; filter: blur(3px); transform: translateY(6px); }
+.card.is-seen .btn.main { background: var(--seen); color: #fff; }
+.card.is-seen .btn.main .lbl-open { opacity: 0; filter: blur(3px); transform: translateY(-6px); }
+.card.is-seen .btn.main .lbl-seen { opacity: 1; filter: none; transform: none; }
+.btn[aria-disabled="true"] { opacity: .38; pointer-events: none; }
+.empty { text-align: center; color: var(--muted); padding: 80px 20px; }
+.empty b { display: block; color: var(--ink); font: 800 22px/1.2 var(--display); margin-bottom: 6px; }
+@media (max-width: 760px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  body { font-size: 16px; } .bar { padding: 9px 14px; } main { padding: 14px 14px 100px; }
+  .stat b { font-size: 21px; } .grid { grid-template-columns: 1fr; }
+  #tools { width: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
+}
 </style>
 </head>
 <body>
-""" + _header("deals") + r"""
+""" + _header("deals", tools=True) + r"""
 <main>
-  <div class="stats">
+  <section class="stats" aria-label="Résumé">
+    <div class="stat hot"><b id="s-best">-</b><span>meilleur bénéfice négocié</span></div>
+    <div class="stat"><b id="s-unseen">0</b><span>pas encore vues</span></div>
     <div class="stat"><b id="s-deals">0</b><span>affaires en 24 h</span></div>
     <div class="stat"><b id="s-analyzed">0</b><span>annonces analysées en 24 h</span></div>
-    <div class="stat"><b id="s-unseen">0</b><span>pas encore vues</span></div>
-    <div class="stat"><b id="s-best">-</b><span>meilleur bénéfice affiché</span></div>
-  </div>
-  <div class="grid" id="grid"></div>
+  </section>
+  <div class="grid" id="grid" aria-live="polite"></div>
   <div class="empty" id="empty" hidden></div>
 </main>
+<div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="toast-btn" type="button">Annuler</button></div>
 <script>
-const EYE = `""" + _EYE + r"""`, EYE_OFF = `""" + _EYE_OFF + r"""`;
+""" + _ICONS_JS + r"""
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const state = { deals: [], lastId: 0, platform: "all", sort: "new", showHidden: false,
   sound: localStorage.getItem("sound") === "1", unseenTab: 0 };
 const grid = document.getElementById("grid");
+const nodes = new Map();  // deal id -> { el, sig }
 const eur = n => n == null ? "" : n.toLocaleString("fr-FR", { style: "currency", currency: "EUR",
   minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: n % 1 ? 2 : 0 });
 const signed = n => (n >= 0 ? "+" : "") + eur(n);
@@ -144,58 +255,71 @@ const CONDITIONS = { new_with_tags: "Neuf avec étiquette", new_without_tags: "N
 function ago(ts) {
   const s = Math.max(0, Date.now() / 1000 - ts);
   if (s < 60) return "à l'instant";
-  if (s < 3600) return `il y a ${Math.floor(s / 60)} min`;
-  if (s < 86400) return `il y a ${Math.floor(s / 3600)} h`;
-  return `il y a ${Math.floor(s / 86400)} j`;
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h`;
+  return `${Math.floor(s / 86400)} j`;
 }
 
-function linkBtn(url, label, cls = "", attrs = "") {
+function linkBtn(url, inner, cls = "", attrs = "") {
   const u = safeUrl(url);
-  return u ? `<a class="btn ${cls}" href="${esc(u)}" target="_blank" rel="noopener noreferrer" ${attrs}>${label}</a>`
-           : `<a class="btn ${cls}" aria-disabled="true">${label}</a>`;
+  return u ? `<a class="btn ${cls}" href="${esc(u)}" target="_blank" rel="noopener noreferrer" ${attrs}>${inner}</a>`
+           : `<a class="btn ${cls}" aria-disabled="true">${inner}</a>`;
 }
 
-function card(d) {
+function cardHtml(d) {
   const l = d.listing || {}, n = d.negotiation, p = d.profit, set = d.set || {};
   const photo = safeUrl(l.image)
-    ? `<img src="${esc(l.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
-    : `<div class="none" aria-hidden="true">🧱</div>`;
-  const meta = [];
+    ? `<img src="${esc(l.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="this.classList.add('ok')">`
+    : `<div class="none">${ic("box")}</div>`;
+  const meta = [`<span>${ic("clock")}<span class="ago">${ago(d.ts)}</span></span>`];
   if (d.discount_pct >= 45 && (l.seller_reviews ?? 99) < 10)
-    meta.push(`<span class="warn" title="Grosse remise et vendeur avec peu d'avis : vérifie avant de payer">⚠️ À vérifier</span>`);
-  if (CONDITIONS[l.condition]) meta.push(esc(CONDITIONS[l.condition]));
-  if (l.seller_rating != null) meta.push(`⭐ ${String(l.seller_rating).replace(".", ",")}${l.seller_reviews != null ? ` (${l.seller_reviews})` : ""}`);
-  if (l.seller_is_pro) meta.push("Pro");
-  if (l.favourites) meta.push(`♥ ${l.favourites}`);
-  meta.unshift(ago(d.ts));  // first, so it is never cut off
-  const nego = n ? `🤝 Vise <b>${eur(n.target)}</b> (−${n.pct} %) · ouvre à <b>${eur(n.opening)}</b>`
-                 : "🤝 Pas d'estimation de négo";
-  const profit = p ? `<div class="profit"><div><small>Au prix affiché</small><b>${signed(p.profit_listed)}</b></div>
-      <div><small>Négocié · ROI ${p.roi_target} %</small><b>${signed(p.profit_target)}</b></div></div>`
+    meta.push(`<span class="warn" title="Grosse remise et vendeur avec peu d'avis : vérifie avant de payer">${ic("alert")}À vérifier</span>`);
+  if (l.seller_rating != null) meta.push(`<span class="star">${ic("star")}${String(l.seller_rating).replace(".", ",")}${l.seller_reviews != null ? ` (${l.seller_reviews})` : ""}</span>`);
+  if (l.favourites) meta.push(`<span>${ic("heart")}${l.favourites}</span>`);
+  if (CONDITIONS[l.condition]) meta.push(`<span>${esc(CONDITIONS[l.condition])}</span>`);
+  if (l.seller_is_pro) meta.push("<span>Pro</span>");
+  const nego = n ? `${ic("tag")}<span>Vise <b>${eur(n.target)}</b> (−${n.pct} %) · ouvre à <b>${eur(n.opening)}</b></span>`
+                 : `${ic("tag")}<span>Pas d'estimation de négo</span>`;
+  const profit = p
+    ? `<div class="profit"><div><small>Prix affiché</small><b>${signed(p.profit_listed)}</b></div><div><small>Négocié · ROI ${p.roi_target} %</small><b>${signed(p.profit_target)}</b></div></div>`
     : `<div class="profit na"><div><small>Bénéfice</small><b>-</b></div><div><small>Négocié</small><b>-</b></div></div>`;
-  const hideLabel = d.hidden ? "Réafficher" : "Masquer cette annonce";
-  return `<article class="card${d.hidden ? " is-hidden" : ""}" data-id="${d.id}">
+  return `
     <div class="photo">${photo}
-      ${d.discount_pct != null ? `<span class="badge">−${Math.round(d.discount_pct)} %</span>` : ""}
-      <span class="where">${l.platform === "leboncoin" ? "LeBonCoin" : "Vinted"}</span>
-      ${d.seen ? `<span class="seen-tag">${EYE} Déjà vu</span>` : ""}
-      <button class="hide" data-act="${d.hidden ? "unhide" : "hide"}" title="${hideLabel}" aria-label="${hideLabel}">${d.hidden ? EYE : EYE_OFF}</button>
+      ${d.discount_pct != null ? `<span class="pill off">−${Math.round(d.discount_pct)} %</span>` : ""}
+      <span class="pill where">${l.platform === "leboncoin" ? "LeBonCoin" : "Vinted"}</span>
+      <span class="pill seen-tag">${ic("eye")}Déjà vu</span>
+      <button class="hide" type="button" data-act="toggle-hide"></button>
     </div>
     <div class="body">
-      <div class="set">${esc(set.name || "Set")}${set.id ? " · " + esc(set.id) : ""}</div>
+      <div class="set"><b>${esc(set.id || "")}</b>${set.id ? " · " : ""}${esc(set.name || "Set")}</div>
       <h2 class="title" title="${esc(l.title)}">${esc(l.title)}</h2>
       <div class="prices"><span class="price">${eur(l.price)}</span>
         ${d.reference_price ? `<span class="ref">${eur(d.reference_price)}</span>` : ""}
-        ${d.previous_price ? `<span class="drop">était ${eur(d.previous_price)}</span>` : ""}</div>
+        ${d.previous_price ? `<span class="drop">${ic("trend-down")}${eur(d.previous_price)}</span>` : ""}</div>
       <div class="nego${n ? "" : " na"}">${nego}</div>
       ${profit}
-      <div class="meta">${meta.join(" · ")}</div>
+      <div class="meta">${meta.join("")}</div>
       <div class="actions">
-        ${linkBtn(l.url, d.seen ? `${EYE} Déjà vu` : "Annonce", "main" + (d.seen ? " seen" : ""), 'data-act="seen"')}
-        ${linkBtn(set.link, "Set")}
-        ${linkBtn(l.seller_url, "Vendeur")}
+        ${linkBtn(l.url, `<span class="lbl lbl-open">${ic("external")}Annonce</span><span class="lbl lbl-seen">${ic("eye")}Déjà vu</span>`, "main", 'data-act="seen"')}
+        ${linkBtn(set.link, `${ic("box")}Set`)}
+        ${linkBtn(l.seller_url, `${ic("user")}Vendeur`)}
       </div>
-    </div></article>`;
+    </div>`;
+}
+
+// What decides whether a card must be rebuilt. Seen, hidden and the age are patched in place,
+// so their transitions can play.
+const sigOf = d => JSON.stringify([d.listing, d.negotiation, d.profit, d.set, d.discount_pct, d.reference_price, d.previous_price]);
+
+function patch(el, d) {
+  el.classList.toggle("is-seen", !!d.seen);
+  const hide = el.querySelector(".hide");
+  const label = d.hidden ? "Réafficher cette annonce" : "Masquer cette annonce";
+  if (hide.getAttribute("aria-label") !== label) {
+    hide.setAttribute("aria-label", label); hide.title = label;
+    hide.innerHTML = d.hidden ? ic("eye") : ic("eye-off");
+  }
+  el.querySelector(".ago").textContent = ago(d.ts);
 }
 
 function visible() {
@@ -205,13 +329,55 @@ function visible() {
   return list;
 }
 
-function render(freshIds = new Set()) {
+function render({ stagger = false, fresh = new Set() } = {}) {
   const list = visible();
-  grid.innerHTML = list.map(card).join("");
-  freshIds.forEach(id => grid.querySelector(`[data-id="${id}"]`)?.classList.add("fresh"));
+  const before = new Map();
+  if (!REDUCED) for (const [id, n] of nodes) before.set(id, n.el.getBoundingClientRect());
+  const keep = new Set(list.map(d => d.id));
+  const gridBox = grid.getBoundingClientRect();
+  for (const [id, n] of nodes) {
+    if (keep.has(id)) continue;
+    // Leaving cards stay where they were, out of the flow, while they fade out.
+    const r = before.get(id) || n.el.getBoundingClientRect();
+    Object.assign(n.el.style, { left: `${r.left - gridBox.left}px`, top: `${r.top - gridBox.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    n.el.classList.add("leaving");
+    n.el.addEventListener("animationend", () => n.el.remove(), { once: true });
+    if (REDUCED) n.el.remove();
+    nodes.delete(id);
+  }
+  let prev = null, born = 0;
+  list.forEach(d => {
+    const sig = sigOf(d);
+    let n = nodes.get(d.id);
+    if (!n || n.sig !== sig) {
+      const el = document.createElement("article");
+      el.className = "card"; el.dataset.id = d.id; el.innerHTML = cardHtml(d);
+      if (!n) {
+        el.classList.add("enter");
+        el.style.setProperty("--i", stagger ? Math.min(born++, 12) : 0);
+        el.addEventListener("animationend", () => el.classList.remove("enter"), { once: true });
+      }
+      if (n) n.el.replaceWith(el);
+      n = { el, sig }; nodes.set(d.id, n);
+    }
+    patch(n.el, d);
+    if (fresh.has(d.id)) { n.el.classList.add("fresh"); setTimeout(() => n.el.classList.remove("fresh"), 6000); }
+    const target = prev ? prev.nextElementSibling : grid.firstElementChild;
+    if (n.el !== target) grid.insertBefore(n.el, target);
+    prev = n.el;
+  });
+  // FLIP: cards that moved because another one left or arrived glide to their new place.
+  for (const [id, n] of nodes) {
+    const a = before.get(id);
+    if (!a) continue;
+    const b = n.el.getBoundingClientRect();
+    const dx = a.left - b.left, dy = a.top - b.top;
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1)
+      n.el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(0.77, 0, 0.175, 1)" });
+  }
   const empty = document.getElementById("empty");
   empty.hidden = list.length > 0;
-  empty.innerHTML = state.showHidden ? "<b>Aucune annonce masquée</b>"
+  empty.innerHTML = state.showHidden ? "<b>Aucune annonce masquée</b>Les annonces que tu masques arrivent ici."
     : "<b>Aucune affaire pour l'instant</b>Les nouvelles affaires s'affichent ici toutes seules.";
   const shown = state.deals.filter(d => !d.hidden);
   const best = Math.max(...shown.map(d => d.profit?.profit_target ?? -Infinity));
@@ -220,57 +386,77 @@ function render(freshIds = new Set()) {
   renderTools();
 }
 
-async function act(id, what) {
-  const d = state.deals.find(x => x.id === id);
-  if (!d) return;
-  if (what === "seen") { if (d.seen) return; d.seen = true; }
-  if (what === "hide") d.hidden = true;
-  if (what === "unhide") d.hidden = false;
-  render();
+let toastTimer = null;
+function toast(text, undo) {
+  const t = document.getElementById("toast"), b = document.getElementById("toast-btn");
+  document.getElementById("toast-text").textContent = text;
+  b.hidden = !undo; b.onclick = () => { hideToast(); undo(); };
+  t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 5000);
+}
+function hideToast() { document.getElementById("toast").hidden = true; }
+
+async function send(id, what) {
   try {
     const r = await fetch(`/api/deals/${id}/${what}`, { method: "POST", headers: { "X-Lego": "1", "Content-Type": "application/json" }, body: "{}" });
     if (!r.ok) throw new Error(r.status);
-  } catch (e) { setLive(false); }
+  } catch (e) { setLive(false); toast("Le bot ne répond pas, réessaie dans un instant."); }
+}
+
+function setHidden(d, hidden) {
+  d.hidden = hidden; render(); send(d.id, hidden ? "hide" : "unhide");
 }
 
 grid.addEventListener("click", e => {
   const el = e.target.closest("[data-act]");
   if (!el) return;
-  const id = Number(el.closest(".card").dataset.id);
-  if (el.dataset.act !== "seen") e.preventDefault();
-  // Let the browser open the listing first, then redraw the card.
-  setTimeout(() => act(id, el.dataset.act), 0);
+  const d = state.deals.find(x => x.id === Number(el.closest(".card").dataset.id));
+  if (!d) return;
+  if (el.dataset.act === "seen") {
+    if (!d.seen) { d.seen = true; setTimeout(() => { render(); send(d.id, "seen"); }, 0); }
+    return;  // the link opens normally
+  }
+  e.preventDefault();
+  const hidden = !d.hidden;
+  setHidden(d, hidden);
+  toast(hidden ? "Annonce masquée" : "Annonce réaffichée", () => setHidden(d, !hidden));
 });
 grid.addEventListener("auxclick", e => {  // middle click on "Annonce" also counts as seen
   const el = e.target.closest('[data-act="seen"]');
-  if (el && e.button === 1) act(Number(el.closest(".card").dataset.id), "seen");
+  const d = el && state.deals.find(x => x.id === Number(el.closest(".card").dataset.id));
+  if (d && e.button === 1 && !d.seen) { d.seen = true; render(); send(d.id, "seen"); }
 });
 
 function beep() {
   try {
     const ctx = new AudioContext(), o = ctx.createOscillator(), g = ctx.createGain();
-    o.frequency.value = 880; g.gain.setValueAtTime(.15, ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + .35);
-    o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + .35);
+    o.type = "triangle"; o.frequency.setValueAtTime(660, ctx.currentTime); o.frequency.setValueAtTime(990, ctx.currentTime + .09);
+    g.gain.setValueAtTime(.12, ctx.currentTime); g.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + .3);
+    o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + .3);
   } catch (e) {}
 }
 
-function chip(label, pressed, onclick) {
+function chip(html, pressed, onclick, label) {
   const b = document.createElement("button");
-  b.className = "chip"; b.textContent = label; b.setAttribute("aria-pressed", pressed); b.onclick = onclick;
+  b.type = "button"; b.className = "chip"; b.innerHTML = html; b.setAttribute("aria-pressed", pressed); b.onclick = onclick;
+  if (label) b.setAttribute("aria-label", label);
   return b;
 }
+const sep = () => Object.assign(document.createElement("span"), { className: "sep" });
 
 function renderTools() {
+  const count = p => state.deals.filter(d => !d.hidden && (p === "all" || d.listing?.platform === p)).length;
   document.getElementById("tools").replaceChildren(
     ...[["all", "Tout"], ["vinted", "Vinted"], ["leboncoin", "LeBonCoin"]].map(([k, label]) =>
-      chip(label, state.platform === k, () => { state.platform = k; render(); })),
+      chip(`${label} <span class="n">${count(k)}</span>`, state.platform === k, () => { state.platform = k; render(); })),
+    sep(),
     chip("Récentes", state.sort === "new", () => { state.sort = "new"; render(); }),
     chip("Meilleur bénéfice", state.sort === "profit", () => { state.sort = "profit"; render(); }),
-    chip(`Masquées (${state.deals.filter(d => d.hidden).length})`, state.showHidden, () => { state.showHidden = !state.showHidden; render(); }),
-    chip(state.sound ? "🔔 Son" : "🔕 Son", state.sound, () => {
+    sep(),
+    chip(`${ic("eye-off")}Masquées <span class="n">${state.deals.filter(d => d.hidden).length}</span>`, state.showHidden, () => { state.showHidden = !state.showHidden; render({ stagger: true }); }),
+    chip(state.sound ? ic("bell") : ic("bell-off"), state.sound, () => {
       state.sound = !state.sound; localStorage.setItem("sound", state.sound ? "1" : "0");
-      if (state.sound) beep(); renderTools(); }),
+      if (state.sound) beep(); renderTools(); }, state.sound ? "Couper le son des nouvelles affaires" : "Jouer un son à chaque nouvelle affaire"),
   );
 }
 
@@ -279,17 +465,17 @@ async function poll() {
     const r = await fetch("/api/deals?limit=500", { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     const data = await r.json();
-    const fresh = data.deals.filter(d => d.id > state.lastId);
-    const firstLoad = state.lastId === 0;
-    state.deals = data.deals;
+    const firstLoad = state.lastId === 0 && !nodes.size;
+    const fresh = firstLoad ? [] : data.deals.filter(d => d.id > state.lastId);
+    // Keep local seen/hidden choices that the server has not confirmed yet.
+    const local = new Map(state.deals.map(d => [d.id, d]));
+    state.deals = data.deals.map(d => ({ ...d, seen: d.seen || !!local.get(d.id)?.seen }));
+    state.lastId = Math.max(state.lastId, ...data.deals.map(d => d.id), 0);
     if (fresh.length) {
-      state.lastId = Math.max(state.lastId, ...fresh.map(d => d.id));
-      if (!firstLoad) {
-        if (state.sound) beep();
-        if (document.hidden) state.unseenTab += fresh.length;
-      }
+      if (state.sound) beep();
+      if (document.hidden) state.unseenTab += fresh.length;
     }
-    render(firstLoad ? new Set() : new Set(fresh.map(d => d.id)));
+    render({ stagger: firstLoad, fresh: new Set(fresh.map(d => d.id)) });
     document.getElementById("s-deals").textContent = data.last_24h.deals;
     document.getElementById("s-analyzed").textContent = data.last_24h.analyzed.toLocaleString("fr-FR");
     document.title = (state.unseenTab ? `(${state.unseenTab}) ` : "") + "Lego Affaires";
@@ -299,11 +485,11 @@ async function poll() {
 
 function setLive(ok) {
   document.getElementById("dot").className = "dot " + (ok ? "on" : "off");
-  document.getElementById("status").textContent = ok ? "En direct" : "Bot injoignable, nouvel essai...";
+  document.getElementById("status").textContent = ok ? "En direct" : "Bot injoignable";
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) { state.unseenTab = 0; document.title = "Lego Affaires"; }
+  if (!document.hidden) { state.unseenTab = 0; document.title = "Lego Affaires"; poll(); }
 });
 poll();
 setInterval(poll, 15000);
@@ -315,206 +501,336 @@ setInterval(poll, 15000);
 
 SETTINGS_PAGE = _HEAD + r"""<title>Réglages · Lego Affaires</title>
 <style>
-main { max-width: 860px; }
-h1 { font-size: 22px; margin: 4px 0 4px; }
-.lead { color: var(--muted); margin: 0 0 16px; }
-section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 6px; margin-bottom: 14px; box-shadow: var(--shadow); }
-section h2 { font-size: 16px; margin: 0 0 8px; }
-.row { display: grid; grid-template-columns: 1fr 240px; gap: 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
-section h2 + .row { border-top: 0; }
-.row label { font-weight: 600; }
-.row .help { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
-input[type=text], input[type=number], select, textarea { width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
-textarea { min-height: 64px; resize: vertical; }
-.checks { display: flex; flex-direction: column; gap: 4px; }
-.checks label { font-weight: 400; display: flex; gap: 7px; align-items: center; }
-.switch { justify-self: start; width: 44px; height: 26px; margin: 0; appearance: none; background: var(--grey); border-radius: 999px; position: relative; cursor: pointer; transition: background .15s; }
-.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
-.switch:checked { background: var(--green); } .switch:checked::after { transform: translateX(18px); }
-.savebar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); }
-.savebar div { max-width: 860px; margin: 0 auto; padding: 10px 18px; display: flex; gap: 12px; align-items: center; }
-.savebar button { font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 10px 20px; cursor: pointer; background: var(--ink); color: var(--bg); }
-.savebar button:disabled { opacity: .5; cursor: default; }
-#msg { color: var(--muted); }
-#msg.ok { color: var(--green); } #msg.err { color: var(--red); }
-@media (max-width: 600px) { .row { grid-template-columns: 1fr; gap: 6px; } }
+main { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; align-items: start; max-width: 1040px; }
+.toc { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 2px; }
+.toc a { color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px; padding: 7px 10px; border-radius: 8px;
+  transition: background-color 150ms ease, color 150ms ease; }
+.toc a:hover { background: var(--chip); color: var(--ink); }
+.toc a.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow-1); }
+h1 { font: 800 30px/1.1 var(--display); letter-spacing: -.03em; margin: 2px 0 6px; }
+.lead { color: var(--muted); margin: 0 0 20px; max-width: 62ch; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px 6px; margin-bottom: 16px; box-shadow: var(--shadow-1); scroll-margin-top: 84px; }
+section h2 { font: 800 18px/1.2 var(--display); letter-spacing: -.01em; margin: 0 0 4px; }
+section > p { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+.row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+section h2 + .row, section > p + .row { border-top: 0; }
+.row::before { content: ""; position: absolute; left: -20px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--yellow);
+  transform: scaleY(0); transition: transform 200ms var(--ease-out); }
+.row.dirty::before { transform: scaleY(1); }
+.row.wide { grid-template-columns: 1fr; }
+.row > label, .row > .label { font-weight: 600; }
+.help { display: block; color: var(--muted); font-size: 13px; font-weight: 400; margin-top: 1px; }
+input[type=text], input[type=number], input[type=search], select, textarea { width: 100%; font: 500 15px/1.3 var(--body); color: var(--ink);
+  background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; transition: border-color 150ms ease, box-shadow 150ms ease; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--yellow) 60%, transparent); }
+.unit { position: relative; }
+.unit input { padding-right: 34px; }
+.unit::after { content: attr(data-unit); position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--faint); font-weight: 600; pointer-events: none; }
+textarea { min-height: 70px; resize: vertical; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px; }
+.check { position: relative; }
+.check input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.check span { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 999px; background: var(--chip); font-weight: 600; font-size: 13px;
+  transition: background-color 150ms ease, color 150ms ease; }
+.check input:checked + span { background: var(--ink); color: var(--paper); }
+.check input:focus-visible + span { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.switch { justify-self: end; width: 46px; height: 28px; margin: 0; appearance: none; -webkit-appearance: none; background: var(--chip); border: 1px solid var(--line);
+  border-radius: 999px; position: relative; cursor: pointer; transition: background-color 200ms ease, border-color 200ms ease; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25);
+  transition: transform 220ms var(--ease-out); }
+.switch:checked { background: var(--green); border-color: var(--green); }
+.switch:checked::after { transform: translateX(18px); }
+.switch:active::after { width: 24px; }
+.switch:checked:active::after { transform: translateX(14px); }
+/* Built-in banned words: a cloud of chips, tap to switch one off. */
+.words-tools { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+.words-tools .search { position: relative; flex: 1; min-width: 200px; }
+.words-tools .search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--faint); }
+.words-tools input { padding-left: 34px; }
+.words-count { color: var(--muted); font-size: 13px; font-weight: 600; }
+.words { display: flex; flex-wrap: wrap; gap: 6px; max-height: 260px; overflow: auto; padding: 2px; }
+.word { font: 600 13px/1 var(--body); border: 1px solid var(--line); background: var(--paper); color: var(--ink); height: 30px; padding: 0 10px; border-radius: 8px;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background-color 150ms ease, color 150ms ease, transform 160ms var(--ease-out), opacity 150ms ease; }
+.word:active { transform: scale(.96); }
+.word small { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--faint); }
+.word[aria-pressed="false"] { opacity: .5; text-decoration: line-through; background: transparent; }
+.word[hidden] { display: none; }
+.savebar { position: fixed; left: 50%; bottom: 18px; z-index: 30; transform: translate(-50%, 0); display: flex; align-items: center; gap: 14px;
+  background: var(--ink); color: var(--paper); padding: 8px 8px 8px 18px; border-radius: 14px; box-shadow: var(--shadow-2); min-width: 320px;
+  transition: transform 260ms var(--ease-out), opacity 260ms var(--ease-out); }
+.savebar.away { transform: translate(-50%, 160%); opacity: 0; pointer-events: none; transition-duration: 180ms; }
+#msg { flex: 1; font-weight: 600; font-size: 14px; }
+.savebar .ghost { font: 700 13px/1 var(--body); background: transparent; color: var(--paper); border: 0; cursor: pointer; padding: 10px; opacity: .75; }
+#save { position: relative; font: 700 14px/1 var(--body); border: 0; border-radius: 10px; height: 40px; min-width: 140px; padding: 0 18px; cursor: pointer;
+  background: var(--yellow); color: #1b1813; overflow: hidden; transition: transform 160ms var(--ease-out), background-color 200ms ease; }
+#save:active { transform: scale(.97); }
+#save:disabled { cursor: default; }
+#save .st { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 7px;
+  opacity: 0; filter: blur(3px); transform: translateY(8px); transition: opacity 200ms ease, filter 200ms ease, transform 220ms var(--ease-out); }
+#save[data-state="idle"] .st-idle, #save[data-state="saving"] .st-saving, #save[data-state="done"] .st-done, #save[data-state="error"] .st-error { opacity: 1; filter: none; transform: none; }
+#save[data-state="done"] { background: #5fd38a; }
+#save[data-state="error"] { background: #ff8a8a; }
+.spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(27,24,19,.25); border-top-color: #1b1813; animation: spin 600ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; } .toc { display: none; } }
+@media (max-width: 600px) {
+  body { font-size: 16px; } main { padding: 14px 14px 120px; }
+  .row { grid-template-columns: 1fr; gap: 8px; } .switch { justify-self: start; }
+  .savebar { left: 12px; right: 12px; transform: none; min-width: 0; } .savebar.away { transform: translateY(160%); }
+  input[type=text], input[type=number], select, textarea { font-size: 16px; }
+}
 </style>
 </head>
 <body>
-""" + _header("settings") + r"""
+""" + _header("settings", tools=False) + r"""
 <main>
-  <h1>Réglages du bot</h1>
-  <p class="lead">Les changements sont enregistrés dans config.yaml, puis le bot redémarre tout seul. Les liens Discord restent dans le fichier .env.</p>
-  <form id="form"></form>
+  <nav class="toc" id="toc" aria-label="Sections"></nav>
+  <div>
+    <h1>Réglages du bot</h1>
+    <p class="lead">Chaque changement est vérifié, enregistré dans config.yaml (l'ancienne version reste en config.yaml.bak), puis le bot redémarre tout seul. Les liens Discord restent dans le fichier .env.</p>
+    <form id="form" novalidate></form>
+  </div>
 </main>
-<div class="savebar"><div><button id="save" disabled>Enregistrer</button><span id="msg">Chargement...</span></div></div>
+<div class="savebar away" id="savebar" role="region" aria-label="Enregistrement">
+  <span id="msg">Modifications non enregistrées</span>
+  <button class="ghost" id="reset" type="button">Annuler</button>
+  <button id="save" type="button" data-state="idle">
+    <span class="st st-idle">Enregistrer</span>
+    <span class="st st-saving"><span class="spin"></span><span id="saving-text">Enregistrement</span></span>
+    <span class="st st-done">""" + _icon("check") + r"""Enregistré</span>
+    <span class="st st-error">Réessayer</span>
+  </button>
+</div>
 <script>
+""" + _ICONS_JS + r"""
 const CONDITIONS = [["new_with_tags", "Neuf avec étiquette"], ["new_without_tags", "Neuf sans étiquette"], ["new", "Neuf"],
   ["very_good", "Très bon état"], ["good", "Bon état"], ["satisfactory", "Satisfaisant"]];
-// [path in config.yaml, label, type, help, options]
+// [id, title, intro, fields]; field = [path in config.yaml, label, type, help, options or unit]
 const SECTIONS = [
-  ["Affaires", [
-    ["filters.discount.min", "Remise minimum (%)", "int", "En dessous, l'annonce n'est pas une affaire."],
-    ["filters.discount.max", "Remise maximum (%)", "int", "Au-dessus, c'est sûrement une arnaque."],
-    ["filters.discount.max_by_reference", "Plafond selon le prix du set", "dict", "Prix du set à partir duquel : remise max. Ex : 150: 65, 400: 50"],
+  ["affaires", "Affaires", "", [
+    ["filters.min_price", "Prix minimum de l'annonce", "optmoney", "Les annonces moins chères sont rejetées. Vide = aucun minimum."],
+    ["deal.min_profit", "Bénéfice minimum", "optmoney", "Après négo. Vide = aucun minimum."],
+    ["filters.discount.min", "Remise minimum", "pct", "En dessous, ce n'est pas une affaire."],
+    ["filters.discount.max", "Remise maximum", "pct", "Au-dessus, c'est sûrement une arnaque."],
     ["filters.discount.basis", "Prix de référence", "select", "", [["retail", "Prix neuf"], ["market", "Médiane du marché"], ["best", "Le plus favorable"]]],
     ["filters.discount.include_fees", "Compter les frais acheteur", "bool", "Compare le prix que tu paies vraiment."],
     ["filters.discount.enabled", "Filtrer par remise", "bool"],
-    ["deal.min_profit", "Bénéfice minimum (€)", "optfloat", "Vide = pas de minimum."],
   ]],
-  ["Négociation et revente", [
-    ["deal.base_negotiation_pct", "Négo de base par site (%)", "dict", "Ex : vinted: 10, leboncoin: 15"],
-    ["deal.max_negotiation_pct", "Négo maximum (%)", "int"],
-    ["deal.shipping_cost", "Livraison à l'achat (€)", "float"],
-    ["deal.leboncoin_buyer_fee", "Frais acheteur LeBonCoin (€)", "float", "Les frais Vinted sont calculés exactement."],
-    ["deal.resale_undercut_pct", "Revendre sous la médiane (%)", "float", "Pour vendre vite."],
-    ["deal.retail_resale_pct", "Revente sans données (% du prix neuf)", "int"],
-    ["deal.resale_fee_pct", "Frais vendeur à la revente (%)", "float"],
-    ["deal.resale_shipping_cost", "Livraison payée à la revente (€)", "float"],
+  ["mots", "Mots interdits", "Une annonce qui contient un de ces mots est rejetée. Touche un mot pour le désactiver.", [
+    ["filters.banned_words", "Rejeter les annonces douteuses", "bool", "Incomplet, boîte vide, custom, lot, figurine seule..."],
+    ["filters.ignored_banned_words", "Mots de base", "words"],
+    ["filters.extra_banned_words", "Tes mots en plus", "lines", "Un mot ou une expression par ligne."],
   ]],
-  ["Vinted", [
+  ["nego", "Négociation et revente", "", [
+    ["deal.base_negotiation_pct.vinted", "Négo de base sur Vinted", "pct"],
+    ["deal.base_negotiation_pct.leboncoin", "Négo de base sur LeBonCoin", "pct"],
+    ["deal.max_negotiation_pct", "Négo maximum", "pct"],
+    ["deal.shipping_cost", "Livraison à l'achat", "money"],
+    ["deal.leboncoin_buyer_fee", "Frais acheteur LeBonCoin", "money", "Les frais Vinted sont calculés exactement."],
+    ["deal.resale_undercut_pct", "Revendre sous la médiane", "pct", "Pour vendre vite."],
+    ["deal.retail_resale_pct", "Revente sans données", "pct", "En % du prix neuf."],
+    ["deal.resale_fee_pct", "Frais vendeur à la revente", "pct"],
+    ["deal.resale_shipping_cost", "Livraison payée à la revente", "money"],
+  ]],
+  ["vendeur", "Vendeur et marché", "", [
+    ["filters.seller.enabled", "Vérifier le vendeur", "bool"],
+    ["filters.seller.min_rating", "Note minimum", "num", "Sur 5."],
+    ["filters.seller.min_reviews", "Avis minimum", "int"],
+    ["filters.seller.allow_pro", "Accepter les vendeurs pros", "bool"],
+    ["filters.multiple_sets", "Annonce avec 3 sets ou plus", "select", "", [["reject", "Rejeter (lot)"], ["best", "Garder le meilleur set"]]],
+    ["filters.market.window_days", "Médiane du marché sur", "int", "En jours."],
+    ["filters.market.min_samples", "Annonces minimum pour une médiane", "int"],
+  ]],
+  ["vinted", "Vinted", "", [
     ["platforms.vinted.enabled", "Activé", "bool"],
     ["platforms.vinted.searches", "Recherches", "lines", "Une recherche par ligne."],
     ["platforms.vinted.allowed_conditions", "États acceptés", "conditions"],
     ["platforms.vinted.domain", "Site", "text"],
   ]],
-  ["LeBonCoin", [
-    ["platforms.leboncoin.enabled", "Activé", "bool", "Demande un navigateur et parfois un CAPTCHA à faire toi-même."],
+  ["leboncoin", "LeBonCoin", "Demande un navigateur sur le serveur, et parfois un CAPTCHA à faire toi-même.", [
+    ["platforms.leboncoin.enabled", "Activé", "bool"],
     ["platforms.leboncoin.searches", "Recherches", "lines", "Une recherche par ligne."],
     ["platforms.leboncoin.allowed_conditions", "États acceptés", "conditions"],
     ["platforms.leboncoin.shippable_only", "Seulement les annonces livrables", "bool"],
-    ["platforms.leboncoin.captcha_timeout_seconds", "Attente du CAPTCHA (s)", "int"],
+    ["platforms.leboncoin.captcha_timeout_seconds", "Attente du CAPTCHA", "sec"],
   ]],
-  ["Filtres anti-arnaque", [
-    ["filters.banned_words", "Rejeter les annonces douteuses", "bool", "Incomplet, boîte vide, custom, lot, figurine seule..."],
-    ["filters.extra_banned_words", "Mots interdits en plus", "lines", "Un mot ou une expression par ligne."],
-    ["filters.multiple_sets", "Annonce avec 3 sets ou plus", "select", "", [["reject", "Rejeter (lot)"], ["best", "Garder le meilleur set"]]],
-    ["filters.seller.enabled", "Vérifier le vendeur", "bool"],
-    ["filters.seller.min_rating", "Note minimum du vendeur (/5)", "float"],
-    ["filters.seller.min_reviews", "Avis minimum du vendeur", "int"],
-    ["filters.seller.allow_pro", "Accepter les vendeurs pros", "bool"],
-    ["filters.market.window_days", "Médiane du marché sur (jours)", "int"],
-    ["filters.market.min_samples", "Annonces minimum pour une médiane", "int"],
-  ]],
-  ["Scan", [
-    ["scan.interval_seconds", "Pause entre deux scans (s)", "int", "20 minimum."],
-    ["scan.jitter_seconds", "Délai aléatoire en plus (s)", "int"],
+  ["scan", "Scan", "", [
+    ["scan.interval_seconds", "Pause entre deux scans", "sec", "20 s minimum."],
+    ["scan.jitter_seconds", "Délai aléatoire en plus", "sec"],
     ["scan.max_enrich_per_cycle", "Fiches annonce ouvertes par scan", "int", "Pour lire la description et le vendeur."],
     ["scan.deep_scan_every", "Pages en plus tous les N scans", "int"],
     ["scan.deep_pages", "Pages en plus", "ints", "Ex : 2, 3"],
-    ["scan.backoff_start", "Pause après une erreur (s)", "int"],
-    ["scan.backoff_max", "Pause maximum après erreurs (s)", "int"],
+    ["scan.backoff_start", "Pause après une erreur", "sec"],
+    ["scan.backoff_max", "Pause maximum après erreurs", "sec"],
   ]],
-  ["Discord (facultatif)", [
+  ["discord", "Discord", "Facultatif : le site suffit.", [
     ["notifications.username", "Nom du bot", "text"],
     ["notifications.avatar_url", "Image du bot (lien)", "opttext"],
     ["notifications.rejects", "Annonces rejetées", "select", "", [["off", "Ne rien envoyer"], ["each", "Un message par rejet"], ["digest", "Un résumé"]]],
-    ["notifications.digest_minutes", "Résumé toutes les (min)", "int"],
-    ["notifications.price_drop_min_pct", "Réalerter si le prix baisse de (%)", "float"],
+    ["notifications.digest_minutes", "Résumé toutes les", "int", "En minutes."],
+    ["notifications.price_drop_min_pct", "Réalerter si le prix baisse de", "pct"],
   ]],
 ];
+const FIELDS = SECTIONS.flatMap(([, , , f]) => f);
+const UNITS = { pct: "%", money: "€", optmoney: "€", sec: "s" };
 
-let config = null;
-const form = document.getElementById("form"), msg = document.getElementById("msg"), save = document.getElementById("save");
+let config = null, builtin = { anywhere: [], title: [] };
+const form = document.getElementById("form"), msg = document.getElementById("msg"), save = document.getElementById("save"), bar = document.getElementById("savebar");
 const fid = path => "f-" + path.replaceAll(".", "-");
 const get = (o, path) => path.split(".").reduce((x, k) => x?.[k], o);
-const put = (o, path, v) => { const ks = path.split("."), last = ks.pop(); ks.reduce((x, k) => x[k], o)[last] = v; };
+const put = (o, path, v) => { const ks = path.split("."), last = ks.pop(); ks.reduce((x, k) => (x[k] ??= {}), o)[last] = v; };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const dictText = o => Object.entries(o || {}).map(([k, v]) => `${k}: ${v}`).join(", ");
+const strip = s => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-function input(path, type, value, options) {
+function input(path, type, value, extra) {
   const id = fid(path);
+  const num = (step, v) => `<div class="unit" data-unit="${UNITS[type] || ""}"><input type="number" inputmode="decimal" id="${id}" step="${step}" value="${v == null ? "" : esc(v)}" ${type.startsWith("opt") ? 'placeholder="aucun"' : ""}></div>`;
   switch (type) {
-    case "bool": return `<input class="switch" type="checkbox" id="${id}" ${value ? "checked" : ""}>`;
-    case "int": case "float": return `<input type="number" id="${id}" step="${type === "int" ? 1 : "any"}" value="${esc(value)}">`;
-    case "optfloat": return `<input type="number" id="${id}" step="any" value="${value == null ? "" : esc(value)}" placeholder="aucun">`;
-    case "select": return `<select id="${id}">${options.map(([k, l]) => `<option value="${k}" ${k === value ? "selected" : ""}>${l}</option>`).join("")}</select>`;
-    case "lines": return `<textarea id="${id}">${esc((value || []).join("\n"))}</textarea>`;
+    case "bool": return `<input class="switch" type="checkbox" role="switch" id="${id}" ${value ? "checked" : ""}>`;
+    case "int": case "sec": return num(1, value);
+    case "pct": case "money": case "num": case "optmoney": return num("any", value);
+    case "select": return `<select id="${id}">${extra.map(([k, l]) => `<option value="${k}" ${k === value ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+    case "lines": return `<textarea id="${id}" rows="3">${esc((value || []).join("\n"))}</textarea>`;
     case "ints": return `<input type="text" id="${id}" value="${esc((value || []).join(", "))}">`;
-    case "dict": return `<input type="text" id="${id}" value="${esc(dictText(value))}">`;
-    case "conditions": return `<div class="checks" id="${id}">${CONDITIONS.map(([k, l]) =>
-      `<label><input type="checkbox" value="${k}" ${(value || []).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div>`;
+    case "conditions": return `<div class="checks" id="${id}" role="group">${CONDITIONS.map(([k, l]) =>
+      `<label class="check"><input type="checkbox" value="${k}" ${(value || []).includes(k) ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>`;
+    case "words": {
+      const off = new Set((value || []).map(strip));
+      const all = [...builtin.anywhere.map(w => [w, ""]), ...builtin.title.map(w => [w, "titre"])];
+      return `<div id="${id}"><div class="words-tools"><div class="search">${ic("search")}<input type="search" placeholder="Chercher un mot" aria-label="Chercher un mot interdit"></div><span class="words-count"></span></div>
+        <div class="words">${all.map(([w, where]) => `<button type="button" class="word" data-word="${esc(w)}" aria-pressed="${!off.has(strip(w))}">${esc(w)}${where ? `<small>${where}</small>` : ""}</button>`).join("")}</div></div>`;
+    }
     default: return `<input type="text" id="${id}" value="${value == null ? "" : esc(value)}">`;
   }
 }
 
 function read(path, type) {
   const el = document.getElementById(fid(path));
-  const v = (el.value ?? "").trim();
+  const raw = el.matches("input, select, textarea") ? el.value : (el.querySelector("input:not([type=search])")?.value ?? "");
+  const v = String(raw).trim().replace(",", ".");
   switch (type) {
     case "bool": return el.checked;
-    case "int": return v === "" ? NaN : Number.parseInt(v, 10);
-    case "float": return v === "" ? NaN : Number(v.replace(",", "."));
-    case "optfloat": return v === "" ? null : Number(v.replace(",", "."));
+    case "int": case "sec": return v === "" ? NaN : Number.parseInt(v, 10);
+    case "pct": case "money": case "num": return v === "" ? NaN : Number(v);
+    case "optmoney": return v === "" ? null : Number(v);
     case "lines": return el.value.split("\n").map(s => s.trim()).filter(Boolean);
-    case "ints": return v.split(/[,\s]+/).filter(Boolean).map(Number);
-    case "dict": return Object.fromEntries(v.split(",").map(s => s.split(":").map(x => x.trim())).filter(p => p[0]).map(([k, x]) => [k, Number(x)]));
+    case "ints": return el.value.split(/[,;\s]+/).filter(Boolean).map(Number);
     case "conditions": return [...el.querySelectorAll("input:checked")].map(i => i.value);
-    case "opttext": return v === "" ? null : v;
-    default: return v;
+    case "words": return [...el.querySelectorAll('.word[aria-pressed="false"]')].map(b => b.dataset.word);
+    case "opttext": return v === "" ? null : String(raw).trim();
+    default: return String(raw).trim();
   }
 }
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function refreshDirty() {
+  let n = 0;
+  for (const [path, , type] of FIELDS) {
+    const row = document.getElementById(fid(path))?.closest(".row");
+    const v = read(path, type), dirty = !(Number.isNaN(v) ? false : same(v, get(config, path) ?? (type === "lines" || type === "words" ? [] : null)));
+    row?.classList.toggle("dirty", dirty || Number.isNaN(v));
+    n += dirty || Number.isNaN(v) ? 1 : 0;
+  }
+  if (save.dataset.state === "saving") return;
+  bar.classList.toggle("away", n === 0 && save.dataset.state !== "done" && save.dataset.state !== "error");
+  if (n) { setState("idle"); msg.textContent = n === 1 ? "1 modification" : `${n} modifications`; }
+}
+
+function wordsCount(root) {
+  const words = root.querySelectorAll(".word");
+  const on = root.querySelectorAll('.word[aria-pressed="true"]').length;
+  root.querySelector(".words-count").textContent = `${on} actifs sur ${words.length}`;
+}
+
 function build() {
-  form.innerHTML = SECTIONS.map(([title, fields]) => `<section><h2>${title}</h2>${fields.map(([path, label, type, help, options]) =>
-    `<div class="row"><label for="${fid(path)}">${label}${help ? `<span class="help">${help}</span>` : ""}</label>${input(path, type, get(config, path), options)}</div>`).join("")}</section>`).join("");
+  document.getElementById("toc").innerHTML = SECTIONS.map(([id, title]) => `<a href="#s-${id}">${title}</a>`).join("");
+  form.innerHTML = SECTIONS.map(([id, title, intro, fields]) => `<section id="s-${id}"><h2>${title}</h2>${intro ? `<p>${intro}</p>` : ""}${fields.map(([path, label, type, help, extra]) =>
+    type === "words"
+      ? `<div class="row wide"><div class="label">${label}</div>${input(path, type, get(config, path), extra)}</div>`
+      : `<div class="row"><label for="${fid(path)}">${label}${help ? `<span class="help">${help}</span>` : ""}</label>${input(path, type, get(config, path), extra)}</div>`).join("")}</section>`).join("");
+  const words = document.getElementById(fid("filters.ignored_banned_words"));
+  wordsCount(words);
+  words.addEventListener("click", e => {
+    const b = e.target.closest(".word"); if (!b) return;
+    b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+    wordsCount(words); refreshDirty();
+  });
+  words.querySelector("input[type=search]").addEventListener("input", e => {
+    const q = strip(e.target.value.trim());
+    words.querySelectorAll(".word").forEach(b => { b.hidden = q && !strip(b.dataset.word).includes(q); });
+  });
+  form.addEventListener("input", e => { if (e.target.type !== "search") refreshDirty(); });
+  form.addEventListener("change", refreshDirty);
+  spy();
+}
+
+function spy() {  // highlight the section being read in the side menu
+  const links = [...document.querySelectorAll("#toc a")];
+  const io = new IntersectionObserver(entries => entries.forEach(en => {
+    if (en.isIntersecting) links.forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + en.target.id));
+  }), { rootMargin: "-90px 0px -60% 0px" });
+  document.querySelectorAll("section").forEach(s => io.observe(s));
 }
 
 function setLive(ok) {
   document.getElementById("dot").className = "dot " + (ok ? "on" : "off");
   document.getElementById("status").textContent = ok ? "En ligne" : "Bot injoignable";
 }
+function setState(s) { save.dataset.state = s; save.disabled = s === "saving"; }
 
+let canRestart = true;
 async function load() {
-  const r = await fetch("/api/config", { cache: "no-store" });
-  const data = await r.json();
-  config = data.config;
-  build();
-  save.disabled = false;
-  msg.className = "";
-  msg.textContent = data.can_restart ? "" : "Après avoir enregistré, relance le bot pour appliquer.";
-  setLive(true);
+  const data = await (await fetch("/api/config", { cache: "no-store" })).json();
+  config = data.config; builtin = data.builtin_banned || builtin; canRestart = data.can_restart;
+  build(); setLive(true);
 }
 
 async function started() {
   try { return (await (await fetch("/health", { cache: "no-store" })).json()).started; } catch (e) { return null; }
 }
 
-function say(text, cls = "") { msg.className = cls; msg.textContent = text; }
+document.getElementById("reset").onclick = () => { build(); bar.classList.add("away"); };
 
-save.onclick = async e => {
-  e.preventDefault();
+save.onclick = async () => {
   const next = structuredClone(config);
-  for (const [, fields] of SECTIONS) for (const [path, label, type] of fields) {
+  for (const [path, label, type] of FIELDS) {
     const v = read(path, type);
-    if (Number.isNaN(v) || (Array.isArray(v) && v.some(Number.isNaN)) || (v && typeof v === "object" && Object.values(v).some(Number.isNaN)))
-      return say(`« ${label} » : nombre vide ou invalide.`, "err");
+    if (Number.isNaN(v) || (Array.isArray(v) && v.some(x => typeof x === "number" && Number.isNaN(x)))) {
+      setState("error"); msg.textContent = `« ${label} » : nombre vide ou invalide.`;
+      document.getElementById(fid(path)).querySelector?.("input")?.focus?.() || document.getElementById(fid(path)).focus();
+      return;
+    }
     put(next, path, v);
   }
-  save.disabled = true;
-  say("Enregistrement...");
+  setState("saving"); document.getElementById("saving-text").textContent = "Enregistrement"; msg.textContent = "Vérification des réglages...";
   const before = await started();
   try {
     const r = await fetch("/api/config", { method: "POST", headers: { "X-Lego": "1", "Content-Type": "application/json" }, body: JSON.stringify({ config: next }) });
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || r.status);
     config = next;
-    if (!data.restarting) { save.disabled = false; return say("Enregistré.", "ok"); }
-    say("Enregistré. Le bot redémarre (il finit d'abord son scan en cours)...");
-    for (let i = 0; i < 120; i++) {
-      await new Promise(res => setTimeout(res, 2000));
-      const now = await started();
-      setLive(!!now);
-      if (now && now !== before) { await load(); return say("Enregistré, le bot tourne avec les nouveaux réglages.", "ok"); }
+    if (data.restarting) {
+      document.getElementById("saving-text").textContent = "Redémarrage";
+      msg.textContent = "Le bot finit son scan puis redémarre...";
+      let back = false;
+      for (let i = 0; i < 120 && !back; i++) {
+        await new Promise(res => setTimeout(res, 2000));
+        const now = await started(); setLive(!!now);
+        back = !!now && now !== before;
+      }
+      if (!back) throw new Error("Le bot n'est pas revenu après 4 minutes : regarde bot.log sur le serveur.");
+      await load();
     }
-    say("Le bot n'est pas revenu après 4 minutes : regarde bot.log sur le serveur.", "err");
+    setState("done");
+    msg.textContent = data.restarting ? "Le bot tourne avec les nouveaux réglages." : "Enregistré. Relance le bot pour appliquer.";
+    setTimeout(() => { if (save.dataset.state === "done") { bar.classList.add("away"); setTimeout(() => setState("idle"), 300); } }, 2600);
   } catch (err) {
-    say(String(err.message || err), "err");
-    save.disabled = false;
+    setState("error"); msg.textContent = String(err.message || err);
   }
 };
 
-load().catch(() => { say("Impossible de charger les réglages.", "err"); setLive(false); });
+load().catch(() => { msg.textContent = "Impossible de charger les réglages."; bar.classList.remove("away"); setState("error"); setLive(false); });
 </script>
 </body>
 </html>

@@ -37,6 +37,7 @@ from lego_scraper.analyzer import Analyzer
 from lego_scraper.catalog import LegoCatalog
 from lego_scraper.config import AppConfig, ConfigError, save_config
 from lego_scraper.deal import estimate_negotiation, estimate_profit, listing_age_days
+from lego_scraper.filters import BANNED_IN_TITLE, BANNED_PHRASES
 from lego_scraper.models import Listing, Verdict
 from lego_scraper.serialize import to_json, verdict_json
 from lego_scraper.sources import RateLimited, SourceError
@@ -116,6 +117,7 @@ class Api:
         if parts == ["api", "config"]:
             return {"version": __version__,
                     "config": self.config.model_dump(mode="json"),
+                    "builtin_banned": {"anywhere": BANNED_PHRASES, "title": BANNED_IN_TITLE},
                     "can_restart": self.on_config_saved is not None}
         if parts == ["api"]:
             return {"name": "lego-scraper api", "version": __version__, "endpoints": [
