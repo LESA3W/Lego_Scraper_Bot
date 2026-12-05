@@ -1,12 +1,12 @@
 # Lego Scraper Bot
 
-> Discord bot that continuously scans **Vinted** and **LeBonCoin** for
-> underpriced Lego sets while filtering out scams. Posts real-time alerts
-> with rich embeds: matched set, reference price, discount %, condition,
-> seller rating.
+> Bot that continuously scans **Vinted** and **LeBonCoin** for underpriced
+> Lego sets while filtering out scams. Shows the deals live on its own
+> website and optionally in Discord: matched set, discount, negotiation
+> target and resale profit.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![Tests](https://img.shields.io/badge/tests-90%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-94%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-PolyForm--NC--1.0.0-orange)
 
 ## Demo
@@ -178,6 +178,23 @@ window. The bot does not try to solve it itself.
 
 `--platform vinted` limits any command to one platform.
 
+## Deals website
+
+`lego-scraper run` also serves a live page of the deals at
+`http://127.0.0.1:8091`. Discord becomes optional: leave the webhooks empty
+and use the page instead.
+
+- Every deal as a card: photo, set, price against the reference price, the
+  negotiation target and the profit as listed and negotiated.
+- New deals appear by themselves within 15 seconds, with an optional sound
+  and a counter in the tab title.
+- Filter by platform, sort by newest or best profit. Light and dark mode,
+  readable on a phone.
+
+To open it from your phone, keep `host: 127.0.0.1` and publish the port on
+your private network, for example with `tailscale serve --bg 8091`. Deals
+posted before the page existed are shown with the details the database kept.
+
 ## JSON API
 
 Vinted no longer has a public JSON API. `lego-scraper api` gives you one: the
@@ -188,6 +205,7 @@ same data and analysis as the bot, served as JSON on `http://127.0.0.1:8091`.
 | `GET /vinted/search?q=lego+star+wars&page=1` | The newest listings: price, total with fees, condition, likes, photo, seller |
 | `GET /vinted/items/{id}` | Description, condition, seller name, rating and reviews |
 | `GET /vinted/deals?q=lego+star+wars&enrich=10` | Deals sorted by profit, each with its set, discount, negotiation target and resale profit, plus a count of rejections by reason |
+| `GET /api/deals?after=0` | Deals posted by the bot, newest first, with 24 h stats |
 | `GET /health` | Status and version |
 
 ```bash
@@ -195,8 +213,8 @@ lego-scraper api                      # http://127.0.0.1:8091
 curl "http://127.0.0.1:8091/vinted/deals?q=lego+star+wars"
 ```
 
-It is read-only: it never posts to Discord and never marks a listing as seen,
-so it can run next to the bot. `enrich` is how many listing pages it may open
+The `/vinted` endpoints are read-only: they never post to Discord and never
+mark a listing as seen, so `lego-scraper api` can run next to the bot. `enrich` is how many listing pages it may open
 to check descriptions and sellers (40 at most). Use `--host 0.0.0.0` to reach
 it from another machine.
 
@@ -232,7 +250,8 @@ startup instead of being silently ignored.
 ```
 src/lego_scraper/
 ├── cli.py          commands
-├── api.py          local JSON API
+├── api.py          deals website server and JSON API
+├── web.py          the deals page
 ├── engine.py       scan loop, one asyncio task per platform
 ├── analyzer.py     two-pass decision logic
 ├── catalog.py      reference set database and set-number extraction
@@ -241,7 +260,7 @@ src/lego_scraper/
 ├── notifier.py     Discord embeds and rate-limited delivery
 ├── config.py       strict config schema
 └── sources/        vinted.py, leboncoin.py
-tests/              90 tests, real listing titles as fixtures
+tests/              94 tests, real listing titles as fixtures
 data/legos.json     reference database (593 sets)
 ```
 
@@ -274,7 +293,7 @@ ruff check src tests
 - Discord rate limits are respected. Rejected listings come as a digest
   instead of one message each.
 - A set with no reference price no longer crashes the whole cycle.
-- 90 tests, strict config, a real CLI and a local JSON API.
+- 94 tests, strict config, a real CLI, a deals website and a local JSON API.
 
 ## Learnings
 

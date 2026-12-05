@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from lego_scraper.models import Condition, Listing
-from lego_scraper.sources import SourceError
+from lego_scraper.sources import RateLimited, SourceError
 
 log = logging.getLogger("leboncoin")
 
@@ -161,9 +161,16 @@ class LeboncoinSource:
         if self._page is None:
             await self.start()
         await asyncio.sleep(random.uniform(2.0, 4.0))
-        await self._page.goto(url, wait_until="domcontentloaded", timeout=45_000)
-        await self._wait_for_human_if_captcha()
-        raw = await self._page.locator("#__NEXT_DATA__").text_content(timeout=15_000)
+        try:
+            await self._page.goto(url, wait_until="domcontentloaded", timeout=45_000)
+            await self._wait_for_human_if_captcha()
+            raw = await self._page.locator("#__NEXT_DATA__").text_content(timeout=15_000)
+        except (SourceError, RateLimited):
+            raise
+        except Exception as e:  # Playwright errors: timeout, window closed by hand...
+            if "closed" in str(e).lower():
+                raise SourceError("LeBonCoin browser window was closed") from e
+            raise SourceError(f"LeBonCoin page failed: {type(e).__name__}: {e}") from e
         return next_data(raw)
 
     async def _wait_for_human_if_captcha(self) -> None:
@@ -181,9 +188,14 @@ class LeboncoinSource:
                 log.info("CAPTCHA cleared, resuming")
                 await self._page.wait_for_load_state("domcontentloaded")
                 return
-        raise SourceError("CAPTCHA not solved in time")
+        # Nobody is there: stop the whole cycle instead of hitting the next page.
+        raise RateLimited(self.captcha_timeout * 2)
 
     async def _has_captcha(self) -> bool:
+        # Normal pages also load the anti-bot script, so a marker alone is not a CAPTCHA:
+        # only a page without the site's data block is.
+        if await self._page.locator("#__NEXT_DATA__").count():
+            return False
         html = await self._page.content()
         return any(marker in html for marker in CAPTCHA_MARKERS)
 

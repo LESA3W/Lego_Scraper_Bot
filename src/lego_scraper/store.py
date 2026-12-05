@@ -6,6 +6,7 @@ full after every single listing and grew forever.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import statistics
 import time
@@ -43,6 +44,14 @@ CREATE TABLE IF NOT EXISTS events (
     reason TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events (ts);
+CREATE TABLE IF NOT EXISTS deals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    platform TEXT NOT NULL,
+    listing_id TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_deals_ts ON deals (ts);
 """
 
 DAY = 86_400
@@ -63,10 +72,43 @@ class Store:
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.path, check_same_thread=False)
         self.db.execute("PRAGMA journal_mode=WAL")
+        had_deals = self.db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='deals'").fetchone()
         self.db.executescript(SCHEMA)
+        if not had_deals:
+            self._backfill_deals()
 
     def close(self) -> None:
         self.db.close()
+
+    def _backfill_deals(self) -> None:
+        """Deals posted before the deals table existed: what the listings table remembers."""
+        rows = self.db.execute(
+            "SELECT platform, id, title, url, price, set_id, first_seen FROM listings "
+            "WHERE notified_price IS NOT NULL ORDER BY first_seen"
+        ).fetchall()
+        for platform, listing_id, title, url, price, set_id, first_seen in rows:
+            payload = {"accepted": True, "backfilled": True,
+                       "set": {"id": set_id} if set_id else None,
+                       "listing": {"platform": platform, "id": listing_id, "title": title,
+                                   "url": url, "price": price}}
+            self.db.execute(
+                "INSERT INTO deals (ts, platform, listing_id, payload) VALUES (?, ?, ?, ?)",
+                (first_seen, platform, listing_id, json.dumps(payload, ensure_ascii=False)))
+        self.db.commit()
+
+    def record_deal(self, platform: str, listing_id: str, payload: dict) -> None:
+        self.db.execute(
+            "INSERT INTO deals (ts, platform, listing_id, payload) VALUES (?, ?, ?, ?)",
+            (time.time(), platform, listing_id, json.dumps(payload, ensure_ascii=False)))
+        self.db.commit()
+
+    def recent_deals(self, limit: int = 100, after_id: int = 0) -> list[dict]:
+        rows = self.db.execute(
+            "SELECT id, ts, payload FROM deals WHERE id>? ORDER BY id DESC LIMIT ?",
+            (after_id, limit),
+        ).fetchall()
+        return [{"id": i, "ts": ts, **json.loads(p)} for i, ts, p in rows]
 
     def get(self, platform: str, listing_id: str) -> SeenListing | None:
         row = self.db.execute(
@@ -165,4 +207,5 @@ class Store:
         self.db.execute("DELETE FROM listings WHERE last_seen<?", (cutoff,))
         self.db.execute("DELETE FROM price_history WHERE observed_at<?", (cutoff,))
         self.db.execute("DELETE FROM events WHERE ts<?", (cutoff,))
+        self.db.execute("DELETE FROM deals WHERE ts<?", (cutoff,))
         self.db.commit()

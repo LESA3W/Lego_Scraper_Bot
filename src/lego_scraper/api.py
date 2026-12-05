@@ -1,9 +1,12 @@
-"""Local JSON API over the bot's sources and analysis: ``lego-scraper api``.
+"""Deals website and local JSON API.
 
-Vinted has no public JSON API anymore, so this is the API: the same data the
-bot reads (the site's RSC flight), served as clean JSON on a local port.
+Runs inside ``lego-scraper run`` (see the ``web`` config section) or on its own
+with ``lego-scraper api``. Vinted has no public JSON API anymore, so this is the
+API: the same data the bot reads (the site's RSC flight), served as clean JSON.
 
-    GET /                         endpoint list
+    GET /                         the deals website
+    GET /api                      endpoint list
+    GET /api/deals?after=&limit=  deals posted by the bot, newest first, plus 24 h stats
     GET /health                   status and version
     GET /vinted/search?q=&page=   newest listings for a query
     GET /vinted/items/{id}        description, condition and seller of one listing
@@ -11,30 +14,30 @@ bot reads (the site's RSC flight), served as clean JSON on a local port.
                                   search + full analysis: deals with negotiation
                                   target and resale profit, and why the rest was rejected
 
-Read-only: it never posts to Discord and never marks listings as seen, so it can
-run next to the bot. Standard library only, no extra dependency.
+The /vinted endpoints are read-only: they never post anything and never mark
+listings as seen. Standard library only, no extra dependency.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
-import dataclasses
 import json
 import logging
-from enum import Enum
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from lego_scraper import __version__
-from lego_scraper.analyzer import REASONS, Analyzer
+from lego_scraper.analyzer import Analyzer
 from lego_scraper.catalog import LegoCatalog
 from lego_scraper.config import AppConfig
 from lego_scraper.deal import estimate_negotiation, estimate_profit, listing_age_days
 from lego_scraper.models import Listing, Verdict
+from lego_scraper.serialize import to_json, verdict_json
 from lego_scraper.sources import RateLimited, SourceError
 from lego_scraper.sources.vinted import VintedSource
 from lego_scraper.store import Store
+from lego_scraper.web import DEALS_PAGE
 
 log = logging.getLogger("api")
 
@@ -48,45 +51,13 @@ class HttpError(Exception):
         self.headers = headers or {}
 
 
-def to_json(value: Any) -> Any:
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        out = {f.name: to_json(getattr(value, f.name)) for f in dataclasses.fields(value)}
-        if hasattr(value, "roi_target"):
-            out["roi_target"] = value.roi_target
-        return out
-    if isinstance(value, Enum):
-        return value.value
-    if isinstance(value, dict):
-        return {str(k): to_json(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [to_json(v) for v in value]
-    return value
-
-
-def verdict_json(v: Verdict) -> dict:
-    match = v.match
-    return {
-        "accepted": v.accepted,
-        "reason": v.reason,
-        "reason_label": REASONS.get(v.reason or "", v.reason),
-        "detail": v.detail,
-        "set": None if match is None else {
-            "id": match.set.id, "name": match.set.name,
-            "retail_price": match.set.retail_price, "ambiguous": match.ambiguous,
-        },
-        "reference_price": v.reference_price,
-        "reference_label": v.reference_label,
-        "discount_pct": v.discount,
-        "market_median": v.market_median,
-        "market_samples": v.market_samples,
-        "negotiation": to_json(v.negotiation),
-        "profit": to_json(v.profit),
-        "listing": to_json(v.listing),
-    }
+class Html(str):
+    """A response body that is a web page, not JSON."""
 
 
 class Api:
-    def __init__(self, config: AppConfig, source: VintedSource, analyzer: Analyzer, store: Store):
+    def __init__(self, config: AppConfig, source: VintedSource | None, analyzer: Analyzer,
+                 store: Store):
         self.config = config
         self.source = source
         self.analyzer = analyzer
@@ -105,14 +76,22 @@ class Api:
 
         parts = [p for p in path.split("/") if p]
         if not parts:
+            return Html(DEALS_PAGE)
+        if parts == ["api"]:
             return {"name": "lego-scraper api", "version": __version__, "endpoints": [
-                "/health", "/vinted/search?q=lego+star+wars&page=1",
-                "/vinted/items/{id}", "/vinted/deals?q=lego+star+wars&page=1&enrich=10",
+                "/api/deals?after=0&limit=100", "/health",
+                "/vinted/search?q=lego+star+wars&page=1", "/vinted/items/{id}",
+                "/vinted/deals?q=lego+star+wars&page=1&enrich=10",
             ]}
+        if parts == ["api", "deals"]:
+            return self.posted_deals(int_arg("after", 0, 0, 2**62),
+                                     int_arg("limit", 100, 1, 500))
         if parts == ["health"]:
             return {"ok": True, "version": __version__}
         if parts[0] != "vinted":
-            raise HttpError(404, "unknown endpoint, see /")
+            raise HttpError(404, "unknown endpoint, see /api")
+        if self.source is None:
+            raise HttpError(503, "Vinted is not enabled in config.yaml")
 
         if parts[1:] == ["search"]:
             q = arg("q") or "lego star wars"
@@ -136,7 +115,15 @@ class Api:
             return await self.deals(q, int_arg("page", 1, 1, 50),
                                     int_arg("enrich", 10, 0, MAX_ENRICH))
 
-        raise HttpError(404, "unknown endpoint, see /")
+        raise HttpError(404, "unknown endpoint, see /api")
+
+    def posted_deals(self, after: int, limit: int) -> dict:
+        stats = self.store.stats(1)
+        accepted = sum(k.get("accepted", 0) for k in stats["by_platform"].values())
+        rejected = sum(k.get("rejected", 0) for k in stats["by_platform"].values())
+        return {"version": __version__, "deals": self.store.recent_deals(limit, after),
+                "last_24h": {"analyzed": accepted + rejected, "deals": accepted},
+                "platforms": self.config.enabled_platforms()}
 
     async def deals(self, query: str, page: int, enrich: int) -> dict:
         listings = await self.source.search(query, page)
@@ -194,14 +181,19 @@ class Api:
 
 
 _STATUS = {200: "OK", 400: "Bad Request", 404: "Not Found", 405: "Method Not Allowed",
-           429: "Too Many Requests", 500: "Internal Server Error", 502: "Bad Gateway"}
+           429: "Too Many Requests", 500: "Internal Server Error", 502: "Bad Gateway",
+           503: "Service Unavailable"}
 
 
 async def _respond(writer: asyncio.StreamWriter, status: int, body: Any,
                    headers: dict[str, str] | None = None) -> None:
-    data = json.dumps(body, ensure_ascii=False, indent=2).encode("utf-8")
+    if isinstance(body, Html):
+        data, kind = body.encode("utf-8"), "text/html"
+    else:
+        data = json.dumps(body, ensure_ascii=False, indent=2).encode("utf-8")
+        kind = "application/json"
     head = [f"HTTP/1.1 {status} {_STATUS.get(status, '')}",
-            "Content-Type: application/json; charset=utf-8",
+            f"Content-Type: {kind}; charset=utf-8", "Cache-Control: no-store",
             f"Content-Length: {len(data)}", "Connection: close"]
     head += [f"{k}: {v}" for k, v in (headers or {}).items()]
     writer.write(("\r\n".join(head) + "\r\n\r\n").encode("latin-1") + data)
@@ -246,14 +238,20 @@ def make_handler(api: Api):
     return handle
 
 
+async def start_web(config: AppConfig, analyzer: Analyzer, store: Store,
+                    source: VintedSource | None, host: str, port: int) -> asyncio.Server:
+    api = Api(config, source, analyzer, store)
+    server = await asyncio.start_server(make_handler(api), host, port)
+    log.info("Deals site on http://%s:%d", "127.0.0.1" if host == "0.0.0.0" else host, port)
+    return server
+
+
 async def serve(config: AppConfig, host: str, port: int) -> int:
     catalog = LegoCatalog.load(config.resolve(config.paths.catalog))
     store = Store(config.resolve(config.paths.database))
     source = VintedSource(domain=config.platforms.vinted.domain)
     await source.start()
-    api = Api(config, source, Analyzer(catalog, config, store), store)
-    server = await asyncio.start_server(make_handler(api), host, port)
-    log.info("Lego Scraper API %s listening on http://%s:%d", __version__, host, port)
+    server = await start_web(config, Analyzer(catalog, config, store), store, source, host, port)
     try:
         async with server:
             await server.serve_forever()

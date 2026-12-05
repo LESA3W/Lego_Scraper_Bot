@@ -3,8 +3,9 @@ import json
 
 import pytest
 
-from lego_scraper.api import Api, HttpError, make_handler
+from lego_scraper.api import Api, Html, HttpError, make_handler
 from lego_scraper.sources import RateLimited
+from lego_scraper.store import Store
 from tests.conftest import make_listing
 
 
@@ -104,3 +105,44 @@ async def test_http_server_end_to_end(api):
         assert head.startswith("HTTP/1.1 200") and body["ok"]
         head, body = await get("/vinted/search")
         assert head.startswith("HTTP/1.1 429") and "Retry-After: 42" in head
+
+
+async def test_home_is_the_deals_site(api):
+    page = await api([]).handle("/", {})
+    assert isinstance(page, Html) and "Lego deals" in page
+
+
+async def test_posted_deals_feed(api, store):
+    store.record_deal("vinted", "1", {"listing": {"title": "A", "platform": "vinted"}})
+    store.record_deal("vinted", "2", {"listing": {"title": "B", "platform": "vinted"}})
+    a = api([])
+    result = await a.handle("/api/deals", {})
+    assert [d["listing"]["title"] for d in result["deals"]] == ["B", "A"]
+    first_id = result["deals"][1]["id"]
+    newer = await a.handle("/api/deals", {"after": [str(first_id)]})
+    assert [d["listing"]["title"] for d in newer["deals"]] == ["B"]
+
+
+async def test_vinted_endpoints_need_vinted(config, analyzer, store):
+    with pytest.raises(HttpError) as e:
+        await Api(config, None, analyzer, store).handle("/vinted/search", {})
+    assert e.value.status == 503
+
+
+def test_old_alerts_are_backfilled(tmp_path):
+    import sqlite3
+    db = tmp_path / "state.db"
+    con = sqlite3.connect(db)
+    con.executescript("""CREATE TABLE listings (platform TEXT, id TEXT, title TEXT, url TEXT,
+        price REAL, set_id TEXT, status TEXT, reason TEXT, notified_price REAL,
+        first_seen REAL, last_seen REAL, PRIMARY KEY (platform, id));
+        INSERT INTO listings VALUES ('vinted','9','Old deal','https://x',50,'75300',
+        'accepted',NULL,50,1,1), ('vinted','8','Never posted','https://y',9,NULL,
+        'rejected','discount',NULL,1,1);""")
+    con.commit()
+    con.close()
+    store = Store(db)
+    deals = store.recent_deals()
+    assert [d["listing"]["title"] for d in deals] == ["Old deal"]
+    store.close()
+    assert Store(db).recent_deals() == deals  # not backfilled twice

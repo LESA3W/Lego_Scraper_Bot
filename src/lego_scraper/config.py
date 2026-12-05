@@ -122,7 +122,14 @@ class PathsConfig(_Strict):
     database: str = "data/state.db"
 
 
+class WebConfig(_Strict):
+    enabled: bool = True
+    host: str = "127.0.0.1"
+    port: int = Field(8091, ge=1, le=65535)
+
+
 class AppConfig(_Strict):
+    web: WebConfig = Field(default_factory=WebConfig)
     scan: ScanConfig = Field(default_factory=ScanConfig)
     filters: FiltersConfig = Field(default_factory=FiltersConfig)
     notifications: NotificationsConfig = Field(default_factory=NotificationsConfig)

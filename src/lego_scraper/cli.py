@@ -16,6 +16,7 @@ from lego_scraper.catalog import LegoCatalog
 from lego_scraper.config import AppConfig, ConfigError, load_config, webhook_for
 from lego_scraper.engine import PlatformRunner
 from lego_scraper.notifier import ConsoleNotifier, DiscordNotifier
+from lego_scraper.sources import RateLimited, SourceError
 from lego_scraper.store import Store
 
 log = logging.getLogger("lego-scraper")
@@ -53,7 +54,7 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
     log.info("Lego Scraper %s | %d sets in catalog | platforms: %s%s", __version__, len(catalog),
              ", ".join(platforms), " | DRY RUN" if dry_run else "")
 
-    if not dry_run:
+    if not dry_run and not config.web.enabled:
         for p in platforms:
             if not webhook_for(config, p, "deals"):
                 log.warning("No deals webhook for %s: set DISCORD_WEBHOOK_%s in .env",
@@ -67,6 +68,18 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
         runners.append(PlatformRunner(p, source, analyzer, store, notifier, config,
                                       silent_warmup=not once))
 
+    web = None
+    if config.web.enabled and not once:
+        from lego_scraper.api import start_web
+
+        vinted = next((s for s in sources if s.name == "vinted"), None)
+        try:
+            web = await start_web(config, analyzer, store, vinted, config.web.host,
+                                  config.web.port)
+        except OSError as e:
+            log.error("Deals site not started (port %d: %s). The bot keeps scanning.",
+                      config.web.port, e)
+
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -76,13 +89,19 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
     try:
         if once:
             for r in runners:
-                report = await r.run_cycle(cycle=1)
+                try:
+                    report = await r.run_cycle(cycle=1)
+                except (RateLimited, SourceError) as e:
+                    log.error("%s: cycle stopped: %s", r.platform, e)
+                    continue
                 log.info("%s: %s", r.platform, report.summary())
         else:
             await asyncio.gather(*(r.run_forever(stop) for r in runners))
     except (KeyboardInterrupt, asyncio.CancelledError):
         log.info("Stopping...")
     finally:
+        if web is not None:
+            web.close()
         await notifier.close()
         for s in sources:
             with contextlib.suppress(Exception):

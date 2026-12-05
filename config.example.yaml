@@ -1,8 +1,13 @@
 # Copy to config.yaml and adjust. Webhook URLs go in .env, not here.
 # Every key is optional; the values below are the defaults.
 
+web:                         # deals website, served by `lego-scraper run`
+  enabled: true
+  host: 127.0.0.1            # 0.0.0.0 to open it to your network (needs a firewall rule)
+  port: 8091
+
 scan:
-  interval_seconds: 90       # time between two scans of the same platform
+  interval_seconds: 90      # time between two scans of the same platform
   jitter_seconds: 30         # random extra delay so requests are not perfectly regular
   deep_scan_every: 5         # every N cycles, also scan deep_pages
   deep_pages: [2, 3]

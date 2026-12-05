@@ -43,6 +43,9 @@ async def test_first_cycle_is_silent_then_new_listings_alert(analyzer, store, co
     report = await r.run_cycle(2)
     assert report.accepted == 1
     assert len(notifier.sent) == 1 and "75300" in notifier.sent[0]["title"]
+    deals = store.recent_deals()  # what the deals site shows
+    assert [d["listing"]["id"] for d in deals] == ["new"]
+    assert deals[0]["negotiation"]["target"] and deals[0]["profit"]["profit_target"]
 
 
 async def test_cheap_rejections_never_load_detail_pages(analyzer, store, config):

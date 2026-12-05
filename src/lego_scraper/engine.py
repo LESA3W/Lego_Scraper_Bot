@@ -14,6 +14,7 @@ from lego_scraper.config import AppConfig, webhook_for
 from lego_scraper.deal import estimate_negotiation, estimate_profit, listing_age_days
 from lego_scraper.models import Listing, Verdict
 from lego_scraper.notifier import deal_embed, digest_embed, reject_embed
+from lego_scraper.serialize import verdict_json
 from lego_scraper.sources import RateLimited, Source, SourceError
 from lego_scraper.store import SeenListing, Store
 
@@ -187,7 +188,8 @@ class PlatformRunner:
             if notify:
                 self.log.info("DEAL %s [%s] %.2f EUR, %s%% off: %s", v.match.set.name,
                               v.match.set.id, li.price, v.discount, li.url)
-                await self.notifier.send(self.deals_webhook, deal_embed(v))
+                self.store.record_deal(self.platform, li.id, verdict_json(v))
+                await self.notifier.send(self.deals_webhook, deal_embed(v))  # no-op without one
             return
 
         report.rejected += 1
