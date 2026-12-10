@@ -17,6 +17,16 @@ class RateLimited(SourceError):
         self.retry_after = retry_after
 
 
+class WaitingForHuman(RateLimited):
+    """A CAPTCHA is on screen and a person has to solve it. The engine checks again
+    after ``retry_after`` seconds, without growing its error back-off."""
+
+    def __init__(self, retry_after: float = 20.0):
+        super().__init__(retry_after)
+        self.args = (f"waiting for a person to solve the CAPTCHA, checking again in "
+                     f"{retry_after:.0f}s",)
+
+
 class Source(Protocol):
     name: str
 

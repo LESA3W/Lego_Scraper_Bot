@@ -92,15 +92,17 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
         watchdog = Watchdog(timeout=max(1800, 2 * (scan.backoff_max + scan.interval_seconds
                                                    + scan.jitter_seconds) + 600)).start()
 
-    sources, runners = [], []
+    sources = []
     for p in platforms:
         source = build_source(p, config)
         await source.start()
         sources.append(source)
-        runners.append(PlatformRunner(p, source, analyzer, store, config,
-                                      silent_warmup=not once,
-                                      on_deal=print_deal if dry_run else None,
-                                      on_progress=watchdog.beat if watchdog else None))
+    vinted = next((s for s in sources if s.name == "vinted"), None)
+    runners = [PlatformRunner(s.name, s, analyzer, store, config, silent_warmup=not once,
+                              on_deal=print_deal if dry_run else None,
+                              on_progress=watchdog.beat if watchdog else None,
+                              market_source=vinted)
+               for s in sources]
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -115,10 +117,11 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
     if config.web.enabled and not once and not dry_run:
         from lego_scraper.api import start_web
 
-        vinted = next((s for s in sources if s.name == "vinted"), None)
         try:
             web = await start_web(config, analyzer, store, vinted, config.web.host,
-                                  config.web.port, on_config_saved=restart_for_new_settings)
+                                  config.web.port, on_config_saved=restart_for_new_settings,
+                                  leboncoin=next((s for s in sources if s.name == "leboncoin"),
+                                                 None))
         except OSError as e:
             log.error("Deals site not started (port %d: %s). The bot keeps scanning.",
                       config.web.port, e)

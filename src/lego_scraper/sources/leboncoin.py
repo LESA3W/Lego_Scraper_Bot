@@ -2,9 +2,10 @@
 
 LeBonCoin has no public API and protects its pages with a CAPTCHA. The bot
 does not try to defeat it: it drives a normal Chromium window whose profile
-(cookies included) is kept on disk, and when a CAPTCHA shows up it waits for
-you to solve it in that window. Once solved, the session usually stays valid
-for a long time.
+(cookies included) is kept on disk, and when a CAPTCHA shows up it stops and
+waits for a person to solve it, either in that window or from the deals site,
+which shows the browser and replays the person's own clicks and drags. Once
+solved, the session stays valid for a while.
 
 Listings are read from the ``__NEXT_DATA__`` JSON embedded in each page.
 """
@@ -15,12 +16,13 @@ import asyncio
 import json
 import logging
 import random
+import time
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
 from lego_scraper.models import Condition, Listing
-from lego_scraper.sources import RateLimited, SourceError
+from lego_scraper.sources import RateLimited, SourceError, WaitingForHuman
 
 log = logging.getLogger("leboncoin")
 
@@ -127,6 +129,7 @@ class LeboncoinSource:
         self.shippable_only = shippable_only
         self.captcha_timeout = captcha_timeout
         self.on_captcha = on_captcha  # optional async callback when a CAPTCHA shows up
+        self.captcha_since: float | None = None
         self._pw = None
         self._context = None
         self._page = None
@@ -161,10 +164,22 @@ class LeboncoinSource:
     async def _open(self, url: str) -> dict:
         if self._page is None:
             await self.start()
+        if self.captcha_since is not None:
+            # A CAPTCHA is on screen: do not reload it (that would reset the puzzle under
+            # the person solving it). Only look whether it is gone.
+            if await self._has_captcha():
+                raise WaitingForHuman(20)
+            log.info("CAPTCHA solved, scanning again")
+            self.captcha_since = None
         await asyncio.sleep(random.uniform(2.0, 4.0))
         try:
             await self._page.goto(url, wait_until="domcontentloaded", timeout=45_000)
-            await self._wait_for_human_if_captcha()
+            if await self._has_captcha():
+                self.captcha_since = time.time()
+                log.warning("CAPTCHA shown: solve it from the deals site (or in the window)")
+                if self.on_captcha:
+                    await self.on_captcha()
+                raise WaitingForHuman(20)
             raw = await self._page.locator("#__NEXT_DATA__").text_content(timeout=15_000)
         except (SourceError, RateLimited):
             raise
@@ -174,23 +189,42 @@ class LeboncoinSource:
             raise SourceError(f"LeBonCoin page failed: {type(e).__name__}: {e}") from e
         return next_data(raw)
 
-    async def _wait_for_human_if_captcha(self) -> None:
-        if not await self._has_captcha():
-            return
-        log.warning("CAPTCHA shown: solve it in the browser window (waiting up to %ss)",
-                    self.captcha_timeout)
-        if self.on_captcha:
-            await self.on_captcha()
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + self.captcha_timeout
-        while loop.time() < deadline:
-            await asyncio.sleep(5)
-            if not await self._has_captcha():
-                log.info("CAPTCHA cleared, resuming")
-                await self._page.wait_for_load_state("domcontentloaded")
-                return
-        # Nobody is there: stop the whole cycle instead of hitting the next page.
-        raise RateLimited(self.captcha_timeout * 2)
+    # -- Solving the CAPTCHA from the deals site -------------------------------------------
+    # The site shows a screenshot of the browser; the person's own clicks and drags on it
+    # are replayed in the browser as they happened. Nothing is solved automatically.
+
+    @property
+    def captcha_pending(self) -> bool:
+        return self.captcha_since is not None
+
+    async def screenshot(self) -> bytes:
+        if self._page is None:
+            raise SourceError("LeBonCoin browser is not running")
+        return await self._page.screenshot(type="jpeg", quality=80)
+
+    async def human_input(self, events: list[dict]) -> bool:
+        """Replay a person's pointer events (viewport pixels, milliseconds). Returns whether
+        the CAPTCHA is still there afterwards."""
+        if self._page is None:
+            raise SourceError("LeBonCoin browser is not running")
+        mouse, last_t = self._page.mouse, None
+        for ev in events[:2000]:
+            x, y = float(ev["x"]), float(ev["y"])
+            t = float(ev.get("t", 0))
+            if last_t is not None:
+                await asyncio.sleep(min(max(t - last_t, 0), 500) / 1000)
+            last_t = t
+            kind = ev.get("type")
+            if kind == "down":
+                await mouse.move(x, y)
+                await mouse.down()
+            elif kind == "move":
+                await mouse.move(x, y)
+            elif kind == "up":
+                await mouse.move(x, y)
+                await mouse.up()
+        await asyncio.sleep(2.5)
+        return await self._has_captcha()
 
     async def _has_captcha(self) -> bool:
         # Normal pages also load the anti-bot script, so a marker alone is not a CAPTCHA:

@@ -7,7 +7,7 @@
 > discount, negotiation target and resale profit.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![Tests](https://img.shields.io/badge/tests-118%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-121%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-PolyForm--NC--1.0.0-orange)
 
 ## Demo
@@ -144,7 +144,9 @@ playwright install chromium
 
 Then set `platforms.leboncoin.enabled: true`. A Chromium window opens with
 its own profile kept in `.browser/`. If LeBonCoin shows a CAPTCHA, the bot
-pauses and waits for you to solve it in that window. The bot does not try to solve it itself.
+pauses and the deals site shows an orange banner: open it, and do the
+CAPTCHA on the live screenshot of the browser, from any device. Your own
+clicks and drags are replayed in the browser; nothing is solved automatically. The bot does not try to solve it itself.
 
 ## Commands
 
@@ -239,7 +241,7 @@ src/lego_scraper/
 ├── store.py        SQLite state and price history
 ├── config.py       strict config schema
 └── sources/        vinted.py, leboncoin.py
-tests/              118 tests, real listing titles as fixtures
+tests/              121 tests, real listing titles as fixtures
 data/legos.json     reference database (2,103 sets, refreshed weekly)
 ```
 
@@ -272,7 +274,7 @@ ruff check src tests
 - SQLite replaces `seen.json`, which was rewritten in full after every
   listing and never pruned.
 - A set with no reference price no longer crashes the whole cycle.
-- 118 tests, strict config, a real CLI, a deals website and a local JSON API.
+- 121 tests, strict config, a real CLI, a deals website and a local JSON API.
 
 ## Learnings
 

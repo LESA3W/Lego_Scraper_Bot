@@ -58,18 +58,44 @@ class HttpError(Exception):
         self.headers = headers or {}
 
 
+class Binary(bytes):
+    """A raw response body, e.g. an image."""
+
+    content_type = "application/octet-stream"
+
+
+class Jpeg(Binary):
+    content_type = "image/jpeg"
+
+
 class Html(str):
     """A response body that is a web page, not JSON."""
 
 
 class Api:
     def __init__(self, config: AppConfig, source: VintedSource | None, analyzer: Analyzer,
-                 store: Store, on_config_saved: Callable[[], None] | None = None):
+                 store: Store, on_config_saved: Callable[[], None] | None = None,
+                 leboncoin=None):
         self.config = config
         self.source = source
         self.analyzer = analyzer
         self.store = store
         self.on_config_saved = on_config_saved  # e.g. restart the bot with the new settings
+        self.leboncoin = leboncoin  # its browser, to solve a CAPTCHA from the site
+
+    async def handle_post_async(self, path: str, body: Any) -> Any:
+        if [p for p in path.split("/") if p] == ["api", "captcha", "input"]:
+            if self.leboncoin is None:
+                raise HttpError(404, "LeBonCoin is not running")
+            events = body.get("events") if isinstance(body, dict) else None
+            if not isinstance(events, list) or not events:
+                raise HttpError(400, "expected {\"events\": [...]}")
+            try:
+                pending = await self.leboncoin.human_input(events)
+            except (KeyError, TypeError, ValueError):
+                raise HttpError(400, "malformed events") from None
+            return {"ok": True, "pending": pending}
+        return self.handle_post(path, body)
 
     def handle_post(self, path: str, body: Any) -> Any:
         parts = [p for p in path.split("/") if p]
@@ -135,6 +161,15 @@ class Api:
         if parts == ["api", "deals"]:
             return self.posted_deals(int_arg("after", 0, 0, 2**62),
                                      int_arg("limit", 100, 1, 500))
+        if parts == ["api", "captcha"]:
+            lbc = self.leboncoin
+            return {"platform": "leboncoin", "running": lbc is not None,
+                    "pending": bool(lbc and lbc.captcha_pending),
+                    "since": lbc.captcha_since if lbc else None}
+        if parts == ["api", "captcha", "screen"]:
+            if self.leboncoin is None:
+                raise HttpError(404, "LeBonCoin is not running")
+            return Jpeg(await self.leboncoin.screenshot())
         if parts == ["health"]:
             return {"ok": True, "version": __version__, "started": STARTED}
         if parts[0] != "vinted":
@@ -244,7 +279,9 @@ _STATUS = {200: "OK", 400: "Bad Request", 404: "Not Found", 405: "Method Not All
 
 async def _respond(writer: asyncio.StreamWriter, status: int, body: Any,
                    headers: dict[str, str] | None = None) -> None:
-    if isinstance(body, Html):
+    if isinstance(body, Binary):
+        data, kind = bytes(body), body.content_type
+    elif isinstance(body, Html):
         data, kind = body.encode("utf-8"), "text/html"
     else:
         data = json.dumps(body, ensure_ascii=False, indent=2).encode("utf-8")
@@ -290,7 +327,7 @@ def make_handler(api: Api):
                         payload = json.loads(raw or b"null")
                     except json.JSONDecodeError:
                         raise HttpError(400, "body is not JSON") from None
-                    body = api.handle_post(url.path, payload)
+                    body = await api.handle_post_async(url.path, payload)
                 else:
                     raise HttpError(405, "only GET and POST are supported")
                 await _respond(writer, 200, body)
@@ -316,8 +353,9 @@ def make_handler(api: Api):
 
 async def start_web(config: AppConfig, analyzer: Analyzer, store: Store,
                     source: VintedSource | None, host: str, port: int,
-                    on_config_saved: Callable[[], None] | None = None) -> asyncio.Server:
-    api = Api(config, source, analyzer, store, on_config_saved)
+                    on_config_saved: Callable[[], None] | None = None,
+                    leboncoin=None) -> asyncio.Server:
+    api = Api(config, source, analyzer, store, on_config_saved, leboncoin)
     server = await asyncio.start_server(make_handler(api), host, port)
     log.info("Deals site on http://%s:%d", "127.0.0.1" if host == "0.0.0.0" else host, port)
     return server

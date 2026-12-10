@@ -15,7 +15,7 @@ from lego_scraper.deal import estimate_negotiation, estimate_profit, listing_age
 from lego_scraper.market import MarketLookup
 from lego_scraper.models import Listing, Verdict
 from lego_scraper.serialize import verdict_json
-from lego_scraper.sources import RateLimited, Source, SourceError
+from lego_scraper.sources import RateLimited, Source, SourceError, WaitingForHuman
 from lego_scraper.store import SeenListing, Store
 
 
@@ -43,7 +43,8 @@ class PlatformRunner:
     def __init__(self, platform: str, source: Source, analyzer: Analyzer, store: Store,
                  config: AppConfig, *, silent_warmup: bool = True,
                  on_deal: Callable[[Verdict], None] | None = None,
-                 on_progress: Callable[[], None] | None = None):
+                 on_progress: Callable[[], None] | None = None,
+                 market_source=None):
         self.platform = platform
         self.source = source
         self.analyzer = analyzer
@@ -53,7 +54,8 @@ class PlatformRunner:
         self.on_progress = on_progress  # e.g. the watchdog heartbeat
         self.log = logging.getLogger(platform)
         self.warming_up = silent_warmup and not self._has_history()
-        self.market = MarketLookup(source, analyzer, store)
+        # Resale is priced where it happens: Vinted's new listings, for every platform.
+        self.market = MarketLookup(market_source or source, analyzer, store)
 
     def _has_history(self) -> bool:
         row = self.store.db.execute(
@@ -79,6 +81,10 @@ class PlatformRunner:
             except TimeoutError:
                 delay = backoff
                 self.log.error("Cycle %d took more than %ds, abandoned", cycle, CYCLE_TIMEOUT)
+            except WaitingForHuman as e:
+                delay = e.retry_after  # a person is on it: check often, no back-off
+                if cycle % 15 == 1:
+                    self.log.info("%s", e)
             except RateLimited as e:
                 delay = max(e.retry_after, backoff)
                 self.log.warning("Rate limited, pausing %.0fs", delay)

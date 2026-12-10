@@ -216,6 +216,20 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 .profit.clickable:active { transform: scale(.985); }
 .profit .see { position: absolute; right: 10px; bottom: 8px; display: inline-flex; align-items: center; gap: 2px; font: 700 12px/1 var(--body); opacity: .8; }
 .profit .see svg.i { width: 14px; height: 14px; }
+.captcha-banner { display: flex; align-items: center; gap: 14px; width: 100%; margin: 0 0 14px; padding: 12px 16px; border: 0; border-radius: 14px; cursor: pointer;
+  background: #ec5a13; color: #fff; text-align: left; font: 500 14px/1.35 var(--body); box-shadow: 0 6px 18px -6px rgba(236,90,19,.6);
+  animation: captcha-in 260ms var(--ease-out); transition: transform 160ms var(--ease-out); }
+.captcha-banner[hidden] { display: none; }
+.captcha-banner:active { transform: scale(.99); }
+.captcha-banner img { width: 38px; height: 38px; border-radius: 10px; flex: none; }
+.captcha-banner b { display: block; font: 800 16px/1.2 var(--display); }
+.captcha-banner svg.i { margin-left: auto; width: 22px; height: 22px; }
+@keyframes captcha-in { from { opacity: 0; transform: translateY(-6px); } }
+.captcha-box { width: min(980px, 100%); }
+.captcha-screen { position: relative; padding: 10px; overflow: auto; }
+.captcha-screen img { display: block; width: 100%; height: auto; border-radius: 10px; touch-action: none; user-select: none; cursor: crosshair; background: var(--paper-2); }
+.captcha-state { position: absolute; left: 22px; top: 22px; background: rgba(20,18,16,.75); color: #fff; font: 700 13px/1 var(--body); padding: 7px 10px; border-radius: 999px; }
+.captcha-state:empty { display: none; }
 /* Comparables window. */
 .sheet { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px;
   background: rgba(20,18,16,.45); opacity: 0; pointer-events: none; transition: opacity 160ms ease; }
@@ -305,6 +319,9 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 <body>
 """ + _header("deals") + r"""
 <main>
+  <button class="captcha-banner" id="captcha-banner" type="button" hidden>
+    <img src="" alt="" id="captcha-logo"><span><b>LeBonCoin attend un CAPTCHA</b>Les recherches LeBonCoin sont en pause. Touche ici pour le faire.</span>""" + _icon("chev") + r"""
+  </button>
   <section class="stats" aria-label="Résumé">
     <div class="stat hot"><b id="s-best">-</b><span>meilleur bénéfice négocié</span></div>
     <div class="stat"><b id="s-unseen">0</b><span>pas encore vues</span></div>
@@ -319,6 +336,12 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
   <div class="head-wrap"><header><h3 id="sheet-title"></h3><div class="sum" id="sheet-sum"></div><p class="note" id="sheet-note"></p></header>
   <button class="x" type="button" id="sheet-x" aria-label="Fermer">""" + _icon("x") + r"""</button></div>
   <div class="list" id="sheet-list"></div></div></div>
+<div class="sheet" id="captcha-sheet" aria-hidden="true"><div class="box captcha-box" role="dialog" aria-modal="true" aria-labelledby="captcha-title">
+  <div class="head-wrap"><header><h3 id="captcha-title">CAPTCHA LeBonCoin</h3>
+  <p class="note" id="captcha-note">Fais le CAPTCHA directement sur l'image : glisse ou touche comme dans un vrai navigateur. Tes gestes sont rejoués tels quels dans le navigateur du bot.</p></header>
+  <button class="x" type="button" id="captcha-x" aria-label="Fermer">""" + _icon("x") + r"""</button></div>
+  <div class="captcha-screen"><img id="captcha-img" alt="Navigateur LeBonCoin du bot" draggable="false"><span class="captcha-state" id="captcha-state"></span></div>
+</div></div>
 <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="toast-btn" type="button">Annuler</button></div>
 <script>
 """ + _ICONS_JS + r"""
@@ -587,6 +610,55 @@ grid.addEventListener("keydown", e => {
   const el = e.target.closest('[data-act="market"]');
   if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); el.click(); }
 });
+
+// ---- LeBonCoin CAPTCHA, solved by the person from here ---------------------------------
+const cBanner = document.getElementById("captcha-banner"), cSheet = document.getElementById("captcha-sheet");
+const cImg = document.getElementById("captcha-img"), cState = document.getElementById("captcha-state");
+document.getElementById("captcha-logo").src = LBC;
+let cTimer = null, cEvents = [], cDown = false, cBusy = false;
+function cRefresh() { if (!cBusy) cImg.src = `/api/captcha/screen?t=${Date.now()}`; }
+function cOpen() {
+  cSheet.classList.add("open"); cSheet.setAttribute("aria-hidden", "false"); cState.textContent = "";
+  cRefresh(); clearInterval(cTimer); cTimer = setInterval(cRefresh, 2000);
+}
+function cClose() { cSheet.classList.remove("open"); cSheet.setAttribute("aria-hidden", "true"); clearInterval(cTimer); }
+cBanner.onclick = cOpen;
+document.getElementById("captcha-x").onclick = cClose;
+cSheet.addEventListener("click", e => { if (e.target === cSheet) cClose(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && cSheet.classList.contains("open")) cClose(); });
+function cPoint(e, type) {
+  const r = cImg.getBoundingClientRect();
+  return { type, t: Math.round(performance.now()),
+    x: Math.round((e.clientX - r.left) * cImg.naturalWidth / r.width),
+    y: Math.round((e.clientY - r.top) * cImg.naturalHeight / r.height) };
+}
+cImg.addEventListener("pointerdown", e => {
+  if (cBusy) return;
+  e.preventDefault(); cImg.setPointerCapture(e.pointerId);
+  cDown = true; cEvents = [cPoint(e, "down")]; clearInterval(cTimer);
+});
+cImg.addEventListener("pointermove", e => { if (cDown) cEvents.push(cPoint(e, "move")); });
+cImg.addEventListener("pointerup", async e => {
+  if (!cDown) return;
+  cDown = false; cEvents.push(cPoint(e, "up"));
+  cBusy = true; cState.textContent = "Envoi au navigateur...";
+  try {
+    const r = await fetch("/api/captcha/input", { method: "POST", headers: { "X-Lego": "1", "Content-Type": "application/json" }, body: JSON.stringify({ events: cEvents }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.status);
+    cState.textContent = data.pending ? "Pas encore passé, regarde l'image" : "Réussi, LeBonCoin reprend";
+    if (!data.pending) { cBanner.hidden = true; setTimeout(cClose, 1500); }
+  } catch (err) { cState.textContent = "Erreur : " + (err.message || err); }
+  cBusy = false; cRefresh(); clearInterval(cTimer); cTimer = setInterval(cRefresh, 2000);
+});
+async function pollCaptcha() {
+  try {
+    const c = await (await fetch("/api/captcha", { cache: "no-store" })).json();
+    cBanner.hidden = !c.pending;
+  } catch (e) {}
+}
+pollCaptcha();
+setInterval(pollCaptcha, 15000);
 
 grid.addEventListener("auxclick", e => {  // middle click on "Annonce" also counts as seen
   const el = e.target.closest('[data-act="seen"]');
