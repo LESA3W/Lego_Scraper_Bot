@@ -168,6 +168,10 @@ class PlatformRunner:
             if q:
                 v.market_median, v.market_samples = q.median, q.count
                 v.extra["market_p25"], v.extra["market_live"] = q.p25, True
+                v.extra["market"] = {"set_id": v.match.set.id, "median": q.median,
+                                     "p25": q.p25, "count": q.count, "excluded": li.id,
+                                     "queries": self.market.queries(v.match.set.id),
+                                     "items": q.items}
 
         if v.accepted:
             deal_cfg = self.config.deal
@@ -203,7 +207,8 @@ class PlatformRunner:
             if notify:
                 self.log.info("DEAL %s [%s] %.2f EUR, %s%% off: %s", v.match.set.name,
                               v.match.set.id, li.price, v.discount, li.url)
-                self.store.record_deal(self.platform, li.id, verdict_json(v))
+                self.store.record_deal(self.platform, li.id, verdict_json(v),
+                                       market=v.extra.get("market"))
                 if self.on_deal:
                     self.on_deal(v)
             return

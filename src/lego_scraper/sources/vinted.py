@@ -26,6 +26,8 @@ log = logging.getLogger("vinted")
 
 USER_AGENT = f"lego-scraper-bot/{__version__} (+https://github.com/lesa3w/Lego_Scraper_Bot)"
 
+PAGE_SIZE = 96  # listings per catalog page
+
 _RSC_CHUNK = re.compile(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', re.S)
 _CONDITION_IN_LABEL = re.compile(r"(?:condition|etat|état)\s*:\s*([^,]+)", re.I)
 _CONDITION_FIELD = re.compile(r'"title":"(?:Condition|État|Etat)","value":"([^"]+)"')
@@ -207,20 +209,26 @@ class VintedSource:
         listings = [parse_catalog_item(r, self.base_url) for r in raw_items]
         return [item for item in listings if item]
 
-    async def market_listings(self, set_id: str) -> list[Listing]:
-        """New listings of one set, most relevant first: what the set really sells for.
+    async def market_listings(self, query: str, max_pages: int = 10) -> list[Listing]:
+        """New listings for a query, newest first, up to ``max_pages`` pages (96 each).
 
-        ``status_ids[]`` 6 and 1 are Vinted's "new with tags" and "new without tags".
+        ``status_ids[]`` 1 and 6 are Vinted's "new without tags" and "new with tags".
+        Stops at the first short page: there is nothing after it.
         """
-        params = {"search_text": f"lego {set_id}", "order": "relevance",
-                  "status_ids[]": ["6", "1"]}
-        payload = await self._get(f"{self.base_url}/catalog", params, rsc=True)
-        raw_items = extract_catalog_items(payload)
-        if not raw_items and '"items":[]' not in payload:
-            raw_items = extract_catalog_items(
-                rsc_payload(await self._get(f"{self.base_url}/catalog", params)))
-        listings = [parse_catalog_item(r, self.base_url) for r in raw_items]
-        return [item for item in listings if item]
+        out: list[Listing] = []
+        for page in range(1, max_pages + 1):
+            params = {"search_text": query, "order": "newest_first",
+                      "status_ids[]": ["1", "6"], "page": page}
+            payload = await self._get(f"{self.base_url}/catalog", params, rsc=True)
+            raw_items = extract_catalog_items(payload)
+            if not raw_items and '"items":[]' not in payload:
+                raw_items = extract_catalog_items(
+                    rsc_payload(await self._get(f"{self.base_url}/catalog", params)))
+            listings = [parse_catalog_item(r, self.base_url) for r in raw_items]
+            out.extend(item for item in listings if item)
+            if len(raw_items) < PAGE_SIZE:
+                break
+        return out
 
     async def enrich(self, listing: Listing) -> Listing:
         payload = await self._get(listing.url, rsc=True)

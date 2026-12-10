@@ -57,6 +57,10 @@ CREATE TABLE IF NOT EXISTS market (
     ts REAL NOT NULL,
     prices TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS deal_market (
+    deal_id INTEGER PRIMARY KEY,
+    payload TEXT NOT NULL
+);
 """
 
 DAY = 86_400
@@ -106,11 +110,22 @@ class Store:
                 (first_seen, platform, listing_id, json.dumps(payload, ensure_ascii=False)))
         self.db.commit()
 
-    def record_deal(self, platform: str, listing_id: str, payload: dict) -> None:
-        self.db.execute(
+    def record_deal(self, platform: str, listing_id: str, payload: dict,
+                    market: dict | None = None) -> int:
+        """Save a deal for the site. ``market`` holds the listings used to price it."""
+        cur = self.db.execute(
             "INSERT INTO deals (ts, platform, listing_id, payload) VALUES (?, ?, ?, ?)",
             (time.time(), platform, listing_id, json.dumps(payload, ensure_ascii=False)))
+        if market is not None:
+            self.db.execute("INSERT OR REPLACE INTO deal_market VALUES (?, ?)",
+                            (cur.lastrowid, json.dumps(market, ensure_ascii=False)))
         self.db.commit()
+        return cur.lastrowid
+
+    def deal_market(self, deal_id: int) -> dict | None:
+        row = self.db.execute("SELECT payload FROM deal_market WHERE deal_id=?",
+                              (deal_id,)).fetchone()
+        return json.loads(row[0]) if row else None
 
     def recent_deals(self, limit: int = 100, after_id: int = 0) -> list[dict]:
         rows = self.db.execute(
@@ -136,6 +151,8 @@ class Store:
         return cur.rowcount > 0
 
     def delete_deals_before(self, ts: float) -> int:
+        self.db.execute("DELETE FROM deal_market WHERE deal_id IN "
+                        "(SELECT id FROM deals WHERE ts<?)", (ts,))
         cur = self.db.execute("DELETE FROM deals WHERE ts<?", (ts,))
         self.db.commit()
         return cur.rowcount
@@ -260,5 +277,7 @@ class Store:
         self.db.execute("DELETE FROM listings WHERE last_seen<?", (cutoff,))
         self.db.execute("DELETE FROM price_history WHERE observed_at<?", (cutoff,))
         self.db.execute("DELETE FROM events WHERE ts<?", (cutoff,))
+        self.db.execute("DELETE FROM deal_market WHERE deal_id IN "
+                        "(SELECT id FROM deals WHERE ts<?)", (cutoff,))
         self.db.execute("DELETE FROM deals WHERE ts<?", (cutoff,))
         self.db.commit()

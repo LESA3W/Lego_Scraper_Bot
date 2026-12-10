@@ -32,14 +32,16 @@ def test_only_new_listings_of_that_exact_set_count(catalog):
         make_listing(id="5", title="Lot Lego 75300 75192 75011", price=900),  # bulk lot
         make_listing(id="6", title="Lego 75300 boîte vide", price=5),  # junk
     ]
-    assert comparables(listings, "75300", catalog) == {"1": 35, "2": 36}
+    found = comparables(listings, "75300", catalog)
+    assert {k: v["price"] for k, v in found.items()} == {"1": 35, "2": 36}
+    assert found["1"]["url"] and found["1"]["title"] == "Lego 75300 TIE Fighter neuf"
 
 
 class MarketSource:
     name = "vinted"
 
     def __init__(self, listings, market):
-        self.listings, self.market, self.market_calls = listings, market, 0
+        self.listings, self.market, self.market_calls, self.queries = listings, market, 0, []
 
     async def search(self, query, page):
         return list(self.listings) if page == 1 else []
@@ -47,8 +49,9 @@ class MarketSource:
     async def enrich(self, listing):
         return listing
 
-    async def market_listings(self, set_id):
+    async def market_listings(self, query):
         self.market_calls += 1
+        self.queries.append(query)
         return self.market
 
 
@@ -64,12 +67,24 @@ async def test_deal_is_priced_on_the_live_market(analyzer, store, config):
     deal = store.recent_deals()[0]
     assert deal["market_live"] and deal["market_samples"] == 4
     assert deal["market_median"] == 60.5  # the 20 EUR candidate is not in it
-    assert deal["profit"]["resale"] == round(60.5 * 0.95, 2)
+    assert deal["profit"]["resale"] == 60.5  # median as is: no undercut by default
+    # Number alone (French titles) and full catalog title (the way it is searched by hand).
+    assert source.queries == ["lego 75300", "LEGO Star Wars 75300 - Imperial TIE Fighter"]
     await r.run_cycle(2)
-    assert source.market_calls == 1  # cached
+    assert source.market_calls == 2  # cached: no new search
+    market = store.deal_market(deal["id"])
+    assert market["excluded"] == "found" and market["count"] == 4
+    assert [i["price"] for i in market["items"]] == [58, 60, 61, 62]
 
 
 def test_max_price(analyzer, config):
     config.filters.max_price = 100
     v = analyzer.evaluate(enriched(title="Lego 75192 Faucon Millenium", price=500.0))
     assert not v.accepted and v.reason == "too_expensive"
+
+
+def test_dropped_prices_are_shown_but_not_used():
+    q = quote({"a": {"id": "a", "price": 180}, "b": {"id": "b", "price": 185},
+               "c": {"id": "c", "price": 175}, "fig": {"id": "fig", "price": 15}})
+    assert [(i["id"], i["used"]) for i in q.items] == [
+        ("c", True), ("a", True), ("b", True), ("fig", False)]

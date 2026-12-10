@@ -50,7 +50,7 @@ deal:                        # negotiation target and resale profit shown on eve
   max_negotiation_pct: 30
   shipping_cost: 5.5         # what you pay to receive the set
   leboncoin_buyer_fee: 0     # Vinted's fee is computed exactly (0.70 € + 5%)
-  resale_undercut_pct: 5     # list a bit under the market median to sell fast
+  resale_undercut_pct: 0     # e.g. 5: price a bit under the market median to sell faster
   retail_resale_pct: 90      # without market data, expect this % of the reference price
   resale_fee_pct: 0          # seller fees when you resell (Vinted: none)
   resale_shipping_cost: 0    # paid by your buyer on Vinted

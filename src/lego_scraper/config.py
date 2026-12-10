@@ -81,7 +81,7 @@ class DealConfig(_Strict):
     max_negotiation_pct: int = Field(30, ge=0, le=60)
     shipping_cost: float = Field(5.5, ge=0, description="What you pay to receive the set")
     leboncoin_buyer_fee: float = Field(0.0, ge=0)
-    resale_undercut_pct: float = Field(5.0, ge=0, le=50,
+    resale_undercut_pct: float = Field(0.0, ge=0, le=50,
                                        description="Price below the market median to sell fast")
     retail_resale_pct: int = Field(90, ge=10, le=300,
                                    description="Resale price as % of reference without market data")

@@ -125,6 +125,13 @@ class Api:
                 "/vinted/search?q=lego+star+wars&page=1", "/vinted/items/{id}",
                 "/vinted/deals?q=lego+star+wars&page=1&enrich=10",
             ]}
+        if len(parts) == 4 and parts[:2] == ["api", "deals"] and parts[3] == "market":
+            if not parts[2].isdigit():
+                raise HttpError(400, "deal id must be numeric")
+            market = self.store.deal_market(int(parts[2]))
+            if market is None:
+                raise HttpError(404, "no market data for this deal")
+            return market
         if parts == ["api", "deals"]:
             return self.posted_deals(int_arg("after", 0, 0, 2**62),
                                      int_arg("limit", 100, 1, 500))

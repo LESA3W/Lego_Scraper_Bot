@@ -26,6 +26,11 @@ _ICONS = {
     "sliders": '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
     "gear": '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     "gift": '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+    "shield": '<path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+    "coins": '<circle cx="8" cy="8" r="6"/><path d="M18.1 10.4A6 6 0 1 1 10.3 18"/><path d="M7 6h1v4"/><path d="m16.7 13.9.7.7-2.8 2.8"/>',
+    "refresh": '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+    "store": '<path d="m2 7 4.4-4.4A2 2 0 0 1 7.8 2h8.4a2 2 0 0 1 1.4.6L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M2 7h20"/>',
+    "chev": '<path d="m9 18 6-6-6-6"/>',
     "search": '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
 }
 
@@ -205,6 +210,44 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 .profit b { font: 800 21px/1.25 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .profit .to { opacity: .55; font-weight: 600; margin: 0 6px; }
 .na { background: var(--paper-2); color: var(--faint); }
+.profit { position: relative; }
+.profit.clickable { cursor: pointer; transition: filter 150ms ease, transform 160ms var(--ease-out); }
+.profit.clickable:hover { filter: brightness(.97); }
+.profit.clickable:active { transform: scale(.985); }
+.profit .see { position: absolute; right: 10px; bottom: 8px; display: inline-flex; align-items: center; gap: 2px; font: 700 12px/1 var(--body); opacity: .8; }
+.profit .see svg.i { width: 14px; height: 14px; }
+/* Comparables window. */
+.sheet { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px;
+  background: rgba(20,18,16,.45); opacity: 0; pointer-events: none; transition: opacity 160ms ease; }
+.sheet.open { opacity: 1; pointer-events: auto; transition-duration: 200ms; }
+.sheet .box { width: min(680px, 100%); max-height: min(82vh, 900px); display: flex; flex-direction: column; background: var(--card);
+  border-radius: 18px; box-shadow: var(--shadow-2); overflow: hidden; transform: translateY(14px) scale(.98);
+  transition: transform 160ms var(--ease-out); }
+.sheet.open .box { transform: none; transition-duration: 240ms; }
+@media (prefers-reduced-motion: reduce) { .sheet .box, .sheet.open .box { transform: none; } }
+.sheet header { position: static; backdrop-filter: none; background: none; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+.sheet h3 { margin: 0 34px 4px 0; font: 800 19px/1.2 var(--display); }
+.sheet .sum { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.sheet .kpi { background: var(--paper-2); border-radius: 10px; padding: 6px 10px; font-size: 12px; color: var(--muted); }
+.sheet .kpi b { display: block; color: var(--ink); font: 800 17px/1.2 var(--display); }
+.sheet .kpi.main { background: var(--green-soft); color: var(--green); }
+.sheet .kpi.main b { color: var(--green); }
+.sheet .note { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
+.sheet .x { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--chip);
+  color: var(--ink); cursor: pointer; display: grid; place-items: center; transition: transform 160ms var(--ease-out); }
+.sheet .x:active { transform: scale(.94); }
+.sheet .head-wrap { position: relative; }
+.sheet .list { overflow: auto; padding: 6px 8px 10px; }
+.cmp { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 12px;
+  text-decoration: none; color: inherit; transition: background-color 150ms ease; }
+.cmp:hover { background: var(--paper-2); }
+.cmp img, .cmp .noimg { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; background: var(--paper-2); }
+.cmp .t { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp .s { color: var(--muted); font-size: 12px; }
+.cmp .pr { font: 800 17px/1 var(--display); font-variant-numeric: tabular-nums; }
+.cmp.out { opacity: .5; }
+.cmp.out .pr { text-decoration: line-through; }
+.cmp.med { box-shadow: inset 3px 0 0 var(--green); }
 .actions { margin-top: auto; display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; }
 .btn { display: flex; align-items: center; justify-content: center; gap: 6px; height: 40px; border-radius: 10px;
   text-decoration: none; font: 700 14px/1 var(--body); background: var(--chip); color: var(--ink); white-space: nowrap; cursor: pointer;
@@ -265,6 +308,10 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
   <div class="grid" id="grid" aria-live="polite"></div>
   <div class="empty" id="empty" hidden></div>
 </main>
+<div class="sheet" id="sheet" aria-hidden="true"><div class="box" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="head-wrap"><header><h3 id="sheet-title"></h3><div class="sum" id="sheet-sum"></div><p class="note" id="sheet-note"></p></header>
+  <button class="x" type="button" id="sheet-x" aria-label="Fermer">""" + _icon("x") + r"""</button></div>
+  <div class="list" id="sheet-list"></div></div></div>
 <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="toast-btn" type="button">Annuler</button></div>
 <script>
 """ + _ICONS_JS + r"""
@@ -314,7 +361,7 @@ function cardHtml(d) {
     : n ? `${ic("tag")}<span>Vise <b>${eur(n.target)}</b> (−${n.pct} %) · ouvre à <b>${eur(n.opening)}</b></span>`
                  : `${ic("tag")}<span>Pas d'estimation de négo</span>`;
   const profit = p
-    ? `<div class="profit" title="Sans négo – avec négo, si tu revends ~${eur(Math.round(p.resale))}${d.market_live ? ` : médiane ${eur(d.market_median)} des autres annonces neuves de ce set sur Vinted, sans celle-ci` : ""}"><small>Bénéfice${p.resale ? ` · revente ~${eur(Math.round(p.resale))}` : ""}${d.market_live && d.market_samples ? ` (${d.market_samples} annonces neuves)` : ""}</small><b>${d.free || p.profit_listed === p.profit_target ? signed(p.profit_target) : `${signed(p.profit_listed)}<span class="to">–</span>${signed(p.profit_target)}`}</b></div>`
+    ? `<div class="profit${d.market_live ? " clickable" : ""}" ${d.market_live ? 'data-act="market" role="button" tabindex="0"' : ""} title="Sans négo – avec négo, si tu revends ~${eur(Math.round(p.resale))}${d.market_live ? ` : médiane ${eur(d.market_median)} des autres annonces neuves de ce set sur Vinted, sans celle-ci` : ""}"><small>Bénéfice${p.resale ? ` · revente ~${eur(Math.round(p.resale))}` : ""}</small><b>${d.free || p.profit_listed === p.profit_target ? signed(p.profit_target) : `${signed(p.profit_listed)}<span class="to">–</span>${signed(p.profit_target)}`}</b>${d.market_live && d.market_samples ? `<span class="see">${d.market_samples} annonces ${ic("chev")}</span>` : ""}</div>`
     : `<div class="profit na"><small>Bénéfice</small><b>-</b></div>`;
   return `
     <div class="photo">${photo}
@@ -476,6 +523,7 @@ grid.addEventListener("click", e => {
   if (!el) return;
   const d = state.deals.find(x => x.id === Number(el.closest(".card").dataset.id));
   if (!d) return;
+  if (el.dataset.act === "market") { openMarket(d, el); return; }
   if (el.dataset.act === "seen") {
     if (!d.seen) { d.seen = true; setTimeout(() => { render(); send(d.id, "seen"); }, 0); }
     return;  // the link opens normally
@@ -485,6 +533,53 @@ grid.addEventListener("click", e => {
   setHidden(d, hidden);
   toast(hidden ? "Annonce masquée" : "Annonce réaffichée", () => setHidden(d, !hidden));
 });
+const sheet = document.getElementById("sheet");
+let sheetReturn = null;
+function closeSheet() {
+  sheet.classList.remove("open"); sheet.setAttribute("aria-hidden", "true");
+  sheetReturn?.focus?.();
+}
+async function openMarket(d, from) {
+  sheetReturn = from;
+  const set = d.set || {};
+  document.getElementById("sheet-title").textContent = `${set.id || ""} · ${set.name || "Set"}`;
+  document.getElementById("sheet-sum").innerHTML = "";
+  document.getElementById("sheet-note").textContent = "Chargement...";
+  document.getElementById("sheet-list").innerHTML = "";
+  sheet.classList.add("open"); sheet.setAttribute("aria-hidden", "false");
+  document.getElementById("sheet-x").focus();
+  try {
+    const r = await fetch(`/api/deals/${d.id}/market`, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const m = await r.json();
+    const used = m.items.filter(i => i.used), out = m.items.filter(i => !i.used);
+    document.getElementById("sheet-sum").innerHTML = `
+      <div class="kpi main"><b>${eur(m.median)}</b>médiane</div>
+      <div class="kpi"><b>${eur(m.p25)}</b>1 sur 4 sous ce prix</div>
+      <div class="kpi"><b>${m.count}</b>annonces neuves utilisées</div>
+      <div class="kpi"><b>${eur(d.listing.price)}</b>cette annonce (exclue)</div>`;
+    document.getElementById("sheet-note").textContent =
+      `Recherches Vinted, neuf avec ou sans étiquette, plus récentes d'abord : ${(m.queries || []).map(q => `« ${q} »`).join(" et ")}.`
+      + (out.length ? ` ${out.length} prix aberrant${out.length > 1 ? "s" : ""} écarté${out.length > 1 ? "s" : ""} (barré${out.length > 1 ? "s" : ""}).` : "");
+    const conds = { new_with_tags: "Neuf avec étiquette", new_without_tags: "Neuf sans étiquette", new: "Neuf" };
+    const medianId = used.length ? used[Math.floor((used.length - 1) / 2)].id : null;
+    document.getElementById("sheet-list").innerHTML = [...used, ...out].map(i => `
+      <a class="cmp${i.used ? "" : " out"}${i.id === medianId ? " med" : ""}" href="${esc(safeUrl(i.url) || "#")}" target="_blank" rel="noopener noreferrer">
+        ${safeUrl(i.image) ? `<img src="${esc(i.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="noimg"></span>`}
+        <span><span class="t" style="display:block">${esc(i.title || "Annonce")}</span><span class="s">${esc(conds[i.condition] || "")}${i.used ? "" : " · écarté"}</span></span>
+        <span class="pr">${eur(i.price)}</span></a>`).join("");
+  } catch (e) {
+    document.getElementById("sheet-note").textContent = "Pas de détail pour cette affaire (trouvée avant la recherche du marché).";
+  }
+}
+sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet(); });
+document.getElementById("sheet-x").onclick = closeSheet;
+document.addEventListener("keydown", e => { if (e.key === "Escape" && sheet.classList.contains("open")) closeSheet(); });
+grid.addEventListener("keydown", e => {
+  const el = e.target.closest('[data-act="market"]');
+  if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); el.click(); }
+});
+
 grid.addEventListener("auxclick", e => {  // middle click on "Annonce" also counts as seen
   const el = e.target.closest('[data-act="seen"]');
   const d = el && state.deals.find(x => x.id === Number(el.closest(".card").dataset.id));
@@ -616,18 +711,38 @@ setInterval(poll, 15000);
 SETTINGS_PAGE = _HEAD + r"""<title>Réglages · Lego Scraper</title>
 <style>
 main { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; align-items: start; max-width: 1040px; }
-.toc { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 2px; }
-.toc a { color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px; padding: 7px 10px; border-radius: 8px;
-  transition: background-color 150ms ease, color 150ms ease; }
-.toc a:hover { background: var(--chip); color: var(--ink); }
-.toc a.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow-1); }
+.toc { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 4px; }
+.tab { --c: var(--ink); display: flex; align-items: center; gap: 10px; width: 100%; border: 1px solid transparent; background: transparent; cursor: pointer;
+  color: var(--muted); font: 600 14px/1.2 var(--body); text-align: left; padding: 8px 10px; border-radius: 12px; position: relative;
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, transform 160ms var(--ease-out); }
+.tab:hover { background: var(--chip); color: var(--ink); }
+.tab:active { transform: scale(.98); }
+.tab .ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none; color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent); transition: background-color 180ms ease, color 180ms ease; }
+.tab .ico svg.i { width: 17px; height: 17px; }
+.tab .ico img { width: 30px; height: 30px; border-radius: 9px; }
+.tab[aria-selected="true"] { background: var(--card); color: var(--ink); border-color: var(--line); box-shadow: var(--shadow-1); }
+.tab[aria-selected="true"] .ico { background: var(--c); color: #fff; }
+.tab .pip { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 0 2px var(--card);
+  transform: scale(0); transition: transform 200ms var(--ease-out); }
+.tab.dirty .pip { transform: scale(1); }
+.panel-wrap { position: relative; }
+section[hidden] { display: none; }
+section.in { animation: panel-in 240ms var(--ease-out); }
+@keyframes panel-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { @keyframes panel-in { from { opacity: 0; } } }
+.sec-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.sec-head .ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--c); color: #fff; flex: none; }
+.sec-head .ico svg.i { width: 21px; height: 21px; }
+.sec-head .ico img { width: 40px; height: 40px; border-radius: 12px; }
 h1 { font: 800 30px/1.1 var(--display); letter-spacing: -.03em; margin: 2px 0 6px; }
 .lead { color: var(--muted); margin: 0 0 20px; max-width: 62ch; }
-section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px 6px; margin-bottom: 16px; box-shadow: var(--shadow-1); scroll-margin-top: 84px; }
-section h2 { font: 800 18px/1.2 var(--display); letter-spacing: -.01em; margin: 0 0 4px; }
-section > p { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+section { --c: var(--ink); background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 16px; padding: 16px 20px 6px; margin-bottom: 16px; box-shadow: var(--shadow-1); }
+section h2 { font: 800 20px/1.2 var(--display); letter-spacing: -.01em; margin: 0; }
+section .intro { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
 .row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
-section h2 + .row, section > p + .row { border-top: 0; }
+.sec-head + .row { border-top: 0; }
+.row:has(.switch:checked) label { color: var(--ink); }
 .row::before { content: ""; position: absolute; left: -20px; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--yellow);
   transform: scaleY(0); transition: transform 200ms var(--ease-out); }
 .row.dirty::before { transform: scaleY(1); }
@@ -686,7 +801,12 @@ textarea { min-height: 70px; resize: vertical; }
 #save[data-state="error"] { background: #ff8a8a; }
 .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(27,24,19,.25); border-top-color: #1b1813; animation: spin 600ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (max-width: 860px) { main { grid-template-columns: 1fr; } .toc { display: none; } }
+@media (max-width: 860px) {
+  main { grid-template-columns: 1fr; }
+  .toc { top: 64px; z-index: 10; flex-direction: row; overflow-x: auto; background: var(--paper); padding: 8px 0; margin: 0 -14px; padding-left: 14px; }
+  .tab { width: auto; flex: none; padding: 6px 10px 6px 6px; }
+  .tab .pip { margin-left: 4px; }
+}
 @media (max-width: 600px) {
   body { font-size: 16px; } main { padding: 14px 14px 120px; }
   .row { grid-template-columns: 1fr; gap: 8px; } .switch { justify-self: start; }
@@ -717,6 +837,7 @@ textarea { min-height: 70px; resize: vertical; }
 </div>
 <script>
 """ + _ICONS_JS + r"""
+const VINTED = """ + '"' + VINTED_LOGO + '"' + r""";
 const CONDITIONS = [["new_with_tags", "Neuf avec étiquette"], ["new_without_tags", "Neuf sans étiquette"], ["new", "Neuf"],
   ["very_good", "Très bon état"], ["good", "Bon état"], ["satisfactory", "Satisfaisant"]];
 // [id, title, intro, fields]; field = [path in config.yaml, label, type, help, options or unit]
@@ -746,7 +867,7 @@ const SECTIONS = [
     ["deal.max_negotiation_pct", "Négo maximum", "pct"],
     ["deal.shipping_cost", "Livraison à l'achat", "money"],
     ["deal.leboncoin_buyer_fee", "Frais acheteur LeBonCoin", "money", "Les frais Vinted sont calculés exactement."],
-    ["deal.resale_undercut_pct", "Revendre sous la médiane", "pct", "Pour vendre vite."],
+    ["deal.resale_undercut_pct", "Revendre sous la médiane", "pct", "0 = au prix médian. Mets par exemple 5 pour vendre plus vite."],
     ["deal.retail_resale_pct", "Revente sans données", "pct", "En % du prix neuf."],
     ["deal.resale_fee_pct", "Frais vendeur à la revente", "pct"],
     ["deal.resale_shipping_cost", "Livraison payée à la revente", "money"],
@@ -784,6 +905,14 @@ const SECTIONS = [
   ]],
 ];
 const FIELDS = SECTIONS.flatMap(([, , , f]) => f);
+const SECTION_LOOK = {
+  affaires: ["tag", "#13893f"], mots: ["shield", "#c8102e"], nego: ["coins", "#b7791f"],
+  vendeur: ["user", "#2f6fdb"], vinted: ["vinted", "#0b7d81"], leboncoin: ["store", "#ec5a13"],
+  scan: ["refresh", "#6b5bd6"],
+};
+const look = id => SECTION_LOOK[id] || ["tag", "#1b1813"];
+const icoHtml = name => name === "vinted" ? `<img src="${VINTED}" alt="">` : ic(name);
+let current = localStorage.getItem("settings-tab") || "affaires";
 const UNITS = { pct: "%", money: "€", optmoney: "€", sec: "s" };
 
 let config = null, builtin = { anywhere: [], title: [] };
@@ -844,6 +973,8 @@ function refreshDirty() {
     row?.classList.toggle("dirty", dirty || Number.isNaN(v));
     n += dirty || Number.isNaN(v) ? 1 : 0;
   }
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("dirty",
+    !!document.querySelector(`#s-${t.dataset.tab} .row.dirty`)));
   if (save.dataset.state === "saving") return;
   bar.classList.toggle("away", n === 0 && save.dataset.state !== "done" && save.dataset.state !== "error");
   if (n) { setState("idle"); msg.textContent = n === 1 ? "1 modification" : `${n} modifications`; }
@@ -856,8 +987,9 @@ function wordsCount(root) {
 }
 
 function build() {
-  document.getElementById("toc").innerHTML = SECTIONS.map(([id, title]) => `<a href="#s-${id}">${title}</a>`).join("");
-  form.innerHTML = SECTIONS.map(([id, title, intro, fields]) => `<section id="s-${id}"><h2>${title}</h2>${intro ? `<p>${intro}</p>` : ""}${fields.map(([path, label, type, help, extra]) =>
+  if (!SECTIONS.some(([id]) => id === current)) current = SECTIONS[0][0];
+  document.getElementById("toc").innerHTML = SECTIONS.map(([id, title]) => `<button type="button" class="tab" role="tab" data-tab="${id}" style="--c:${look(id)[1]}" aria-selected="${id === current}"><span class="ico">${icoHtml(look(id)[0])}</span><span>${title}</span><span class="pip" aria-hidden="true"></span></button>`).join("");
+  form.innerHTML = SECTIONS.map(([id, title, intro, fields]) => `<section id="s-${id}" role="tabpanel" style="--c:${look(id)[1]}" ${id === current ? "" : "hidden"}><div class="sec-head"><span class="ico">${icoHtml(look(id)[0])}</span><div><h2>${title}</h2>${intro ? `<p class="intro">${intro}</p>` : ""}</div></div>${fields.map(([path, label, type, help, extra]) =>
     type === "words"
       ? `<div class="row wide"><div class="label">${label}</div>${input(path, type, get(config, path), extra)}</div>`
       : `<div class="row"><label for="${fid(path)}">${label}${help ? `<span class="help">${help}</span>` : ""}</label>${input(path, type, get(config, path), extra)}</div>`).join("")}</section>`).join("");
@@ -872,18 +1004,24 @@ function build() {
     const q = strip(e.target.value.trim());
     words.querySelectorAll(".word").forEach(b => { b.hidden = q && !strip(b.dataset.word).includes(q); });
   });
-  form.addEventListener("input", e => { if (e.target.type !== "search") refreshDirty(); });
-  form.addEventListener("change", refreshDirty);
-  spy();
 }
 
-function spy() {  // highlight the section being read in the side menu
-  const links = [...document.querySelectorAll("#toc a")];
-  const io = new IntersectionObserver(entries => entries.forEach(en => {
-    if (en.isIntersecting) links.forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + en.target.id));
-  }), { rootMargin: "-90px 0px -60% 0px" });
-  document.querySelectorAll("section").forEach(s => io.observe(s));
+function showTab(id) {
+  if (id === current) return;
+  current = id; localStorage.setItem("settings-tab", id);
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.tab === id));
+  document.querySelectorAll("#form section").forEach(sec => {
+    const on = sec.id === "s-" + id;
+    sec.hidden = !on;
+    if (on) { sec.classList.remove("in"); void sec.offsetWidth; sec.classList.add("in"); }
+  });
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
+document.getElementById("toc").addEventListener("click", e => {
+  const t = e.target.closest(".tab"); if (t) showTab(t.dataset.tab);
+});
+form.addEventListener("input", e => { if (e.target.type !== "search") refreshDirty(); });
+form.addEventListener("change", refreshDirty);
 
 function setLive(ok) {
   document.getElementById("dot").className = "dot " + (ok ? "on" : "off");

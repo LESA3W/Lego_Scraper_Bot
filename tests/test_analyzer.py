@@ -121,5 +121,5 @@ def test_resale_uses_what_the_theme_really_sells_for(analyzer, store, config):
     v = analyzer.evaluate(enriched(price=10.0))
     assert v.accepted and v.extra["theme_ratio"] == 0.5
     profit = estimate_profit(v, estimate_negotiation(v, config.deal, None), config.deal)
-    assert profit.resale == round(39.99 * 0.5 * 0.95, 2)  # minus the 5% undercut
+    assert profit.resale == round(39.99 * 0.5, 2)  # no undercut by default
     assert "Star Wars median" in profit.resale_basis
