@@ -5,7 +5,7 @@ The interface is in French: the bot watches French resale sites for a French use
 Fonts come from Google Fonts with system fallbacks, everything else is inline.
 """
 
-from lego_scraper.assets import VINTED_LOGO
+from lego_scraper.assets import EBAY_LOGO, FACEBOOK_LOGO, LEBONCOIN_LOGO, VINTED_LOGO
 
 _ICONS = {
     "tag": '<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"/>',
@@ -242,7 +242,14 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
   text-decoration: none; color: inherit; transition: background-color 150ms ease; }
 .cmp:hover { background: var(--paper-2); }
 .cmp img, .cmp .noimg { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; background: var(--paper-2); }
-.cmp .t { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp .t { display: block; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: inherit; text-decoration: none; }
+.cmp .t:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cmp .end { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.go-link { display: inline-flex; align-items: center; gap: 4px; font: 700 12px/1 var(--body); color: var(--ink); text-decoration: none;
+  background: var(--chip); padding: 6px 9px; border-radius: 8px; transition: background-color 150ms ease, transform 160ms var(--ease-out); }
+.go-link:hover { background: color-mix(in srgb, var(--chip) 80%, var(--ink)); }
+.go-link:active { transform: scale(.96); }
+.go-link svg.i { width: 13px; height: 13px; }
 .cmp .s { color: var(--muted); font-size: 12px; }
 .cmp .pr { font: 800 17px/1 var(--display); font-variant-numeric: tabular-nums; }
 .cmp.out { opacity: .5; }
@@ -316,6 +323,7 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 <script>
 """ + _ICONS_JS + r"""
 const VINTED = """ + '"' + VINTED_LOGO + '"' + r""";
+const LBC = """ + '"' + LEBONCOIN_LOGO + '"' + r""", EBAY = """ + '"' + EBAY_LOGO + '"' + r""", FB = """ + '"' + FACEBOOK_LOGO + '"' + r""";
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const DEFAULT_FILTERS = { q: "", theme: "all", platform: "all", seen: "all", priceMin: "", priceMax: "", profitMin: "", discountMin: "", sort: "new" };
 const saved = (() => { try { return JSON.parse(localStorage.getItem("filters") || "{}"); } catch (e) { return {}; } })();
@@ -350,7 +358,7 @@ function cardHtml(d) {
   const photo = safeUrl(l.image)
     ? `<img class="shot" src="${esc(l.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="this.classList.add('ok')">`
     : `<div class="none">${ic("box")}</div>`;
-  const src = l.platform === "leboncoin" ? `<span class="src-text">LeBonCoin</span>`
+  const src = l.platform === "leboncoin" ? `<img class="src" src="${LBC}" alt="LeBonCoin" title="LeBonCoin">`
     : `<img class="src" src="${VINTED}" alt="Vinted" title="Vinted">`;
   // Condition and seller rating are still used by the filters, just not shown.
   const meta = [`<span>${ic("clock")}<span class="ago">${ago(d.ts)}</span></span>`];
@@ -564,10 +572,10 @@ async function openMarket(d, from) {
     const conds = { new_with_tags: "Neuf avec étiquette", new_without_tags: "Neuf sans étiquette", new: "Neuf" };
     const medianId = used.length ? used[Math.floor((used.length - 1) / 2)].id : null;
     document.getElementById("sheet-list").innerHTML = [...used, ...out].map(i => `
-      <a class="cmp${i.used ? "" : " out"}${i.id === medianId ? " med" : ""}" href="${esc(safeUrl(i.url) || "#")}" target="_blank" rel="noopener noreferrer">
+      <div class="cmp${i.used ? "" : " out"}${i.id === medianId ? " med" : ""}">
         ${safeUrl(i.image) ? `<img src="${esc(i.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="noimg"></span>`}
-        <span><span class="t" style="display:block">${esc(i.title || "Annonce")}</span><span class="s">${esc(conds[i.condition] || "")}${i.used ? "" : " · écarté"}</span></span>
-        <span class="pr">${eur(i.price)}</span></a>`).join("");
+        <span><a class="t" href="${esc(safeUrl(i.url) || "#")}" target="_blank" rel="noopener noreferrer">${esc(i.title || "Annonce")}</a><span class="s">${esc(conds[i.condition] || "")}${i.used ? "" : " · écarté"}</span></span>
+        <span class="end"><span class="pr">${eur(i.price)}</span><a class="go-link" href="${esc(safeUrl(i.url) || "#")}" target="_blank" rel="noopener noreferrer">Voir ${ic("external")}</a></span></div>`).join("");
   } catch (e) {
     document.getElementById("sheet-note").textContent = "Pas de détail pour cette affaire (trouvée avant la recherche du marché).";
   }
@@ -727,6 +735,11 @@ main { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; al
   transform: scale(0); transition: transform 200ms var(--ease-out); }
 .tab.dirty .pip { transform: scale(1); }
 .panel-wrap { position: relative; }
+.group { display: flex; flex-direction: column; gap: 4px; }
+.group + .group { margin-top: 10px; }
+.group-title { font: 700 11px/1 var(--body); text-transform: uppercase; letter-spacing: .08em; color: var(--faint); padding: 6px 10px 4px; }
+.soon { margin: 10px 0 14px; padding: 14px 16px; border-radius: 12px; background: color-mix(in srgb, var(--c) 8%, var(--paper)); color: var(--muted); font-size: 14px; }
+.soon b { display: block; color: var(--ink); margin-bottom: 4px; }
 section[hidden] { display: none; }
 section.in { animation: panel-in 240ms var(--ease-out); }
 @keyframes panel-in { from { opacity: 0; transform: translateY(8px); } }
@@ -804,6 +817,7 @@ textarea { min-height: 70px; resize: vertical; }
 @media (max-width: 860px) {
   main { grid-template-columns: 1fr; }
   .toc { top: 64px; z-index: 10; flex-direction: row; overflow-x: auto; background: var(--paper); padding: 8px 0; margin: 0 -14px; padding-left: 14px; }
+  .group { flex-direction: row; } .group + .group { margin: 0 0 0 10px; } .group-title { display: none; }
   .tab { width: auto; flex: none; padding: 6px 10px 6px 6px; }
   .tab .pip { margin-left: 4px; }
 }
@@ -838,6 +852,7 @@ textarea { min-height: 70px; resize: vertical; }
 <script>
 """ + _ICONS_JS + r"""
 const VINTED = """ + '"' + VINTED_LOGO + '"' + r""";
+const LBC = """ + '"' + LEBONCOIN_LOGO + '"' + r""", EBAY = """ + '"' + EBAY_LOGO + '"' + r""", FB = """ + '"' + FACEBOOK_LOGO + '"' + r""";
 const CONDITIONS = [["new_with_tags", "Neuf avec étiquette"], ["new_without_tags", "Neuf sans étiquette"], ["new", "Neuf"],
   ["very_good", "Très bon état"], ["good", "Bon état"], ["satisfactory", "Satisfaisant"]];
 // [id, title, intro, fields]; field = [path in config.yaml, label, type, help, options or unit]
@@ -894,6 +909,8 @@ const SECTIONS = [
     ["platforms.leboncoin.shippable_only", "Seulement les annonces livrables", "bool"],
     ["platforms.leboncoin.captcha_timeout_seconds", "Attente du CAPTCHA", "sec"],
   ]],
+  ["ebay", "eBay", "Pas encore branché. eBay a une API officielle et gratuite (clé développeur eBay) : c'est la bonne façon de le brancher, sans contourner quoi que ce soit.", []],
+  ["facebook", "Facebook Marketplace", "Pas encore branché. Marketplace n'a pas d'API publique et demande un compte connecté : le scanner voudrait dire passer ses protections, donc ce n'est pas prévu.", []],
   ["scan", "Scan", "", [
     ["scan.interval_seconds", "Pause entre deux scans", "sec", "20 s minimum."],
     ["scan.jitter_seconds", "Délai aléatoire en plus", "sec"],
@@ -907,11 +924,14 @@ const SECTIONS = [
 const FIELDS = SECTIONS.flatMap(([, , , f]) => f);
 const SECTION_LOOK = {
   affaires: ["tag", "#13893f"], mots: ["shield", "#c8102e"], nego: ["coins", "#b7791f"],
-  vendeur: ["user", "#2f6fdb"], vinted: ["vinted", "#0b7d81"], leboncoin: ["store", "#ec5a13"],
-  scan: ["refresh", "#6b5bd6"],
+  vendeur: ["user", "#2f6fdb"], vinted: ["vinted", "#0b7d81"], leboncoin: ["lbc", "#ec5a13"],
+  ebay: ["ebay", "#0064d2"], facebook: ["fb", "#0866ff"], scan: ["refresh", "#6b5bd6"],
 };
+const GROUPS = [["Achat", ["affaires", "nego"]], ["Filtres", ["mots", "vendeur"]],
+  ["Plateformes", ["vinted", "leboncoin", "ebay", "facebook"]], ["Système", ["scan"]]];
+const LOGOS = { vinted: () => VINTED, lbc: () => LBC, ebay: () => EBAY, fb: () => FB };
 const look = id => SECTION_LOOK[id] || ["tag", "#1b1813"];
-const icoHtml = name => name === "vinted" ? `<img src="${VINTED}" alt="">` : ic(name);
+const icoHtml = name => LOGOS[name] ? `<img src="${LOGOS[name]()}" alt="">` : ic(name);
 let current = localStorage.getItem("settings-tab") || "affaires";
 const UNITS = { pct: "%", money: "€", optmoney: "€", sec: "s" };
 
@@ -988,8 +1008,10 @@ function wordsCount(root) {
 
 function build() {
   if (!SECTIONS.some(([id]) => id === current)) current = SECTIONS[0][0];
-  document.getElementById("toc").innerHTML = SECTIONS.map(([id, title]) => `<button type="button" class="tab" role="tab" data-tab="${id}" style="--c:${look(id)[1]}" aria-selected="${id === current}"><span class="ico">${icoHtml(look(id)[0])}</span><span>${title}</span><span class="pip" aria-hidden="true"></span></button>`).join("");
-  form.innerHTML = SECTIONS.map(([id, title, intro, fields]) => `<section id="s-${id}" role="tabpanel" style="--c:${look(id)[1]}" ${id === current ? "" : "hidden"}><div class="sec-head"><span class="ico">${icoHtml(look(id)[0])}</span><div><h2>${title}</h2>${intro ? `<p class="intro">${intro}</p>` : ""}</div></div>${fields.map(([path, label, type, help, extra]) =>
+  const title = Object.fromEntries(SECTIONS.map(([id, t]) => [id, t]));
+  document.getElementById("toc").innerHTML = GROUPS.map(([group, ids]) => `<div class="group"><div class="group-title">${group}</div>${ids.filter(id => title[id]).map(id =>
+    `<button type="button" class="tab" role="tab" data-tab="${id}" style="--c:${look(id)[1]}" aria-selected="${id === current}"><span class="ico">${icoHtml(look(id)[0])}</span><span>${title[id]}</span><span class="pip" aria-hidden="true"></span></button>`).join("")}</div>`).join("");
+  form.innerHTML = SECTIONS.map(([id, title, intro, fields]) => `<section id="s-${id}" role="tabpanel" style="--c:${look(id)[1]}" ${id === current ? "" : "hidden"}><div class="sec-head"><span class="ico">${icoHtml(look(id)[0])}</span><div><h2>${title}</h2>${intro && fields.length ? `<p class="intro">${intro}</p>` : ""}</div></div>${fields.length ? "" : `<div class="soon"><b>Pas encore disponible</b>${intro}</div>`}${fields.map(([path, label, type, help, extra]) =>
     type === "words"
       ? `<div class="row wide"><div class="label">${label}</div>${input(path, type, get(config, path), extra)}</div>`
       : `<div class="row"><label for="${fid(path)}">${label}${help ? `<span class="help">${help}</span>` : ""}</label>${input(path, type, get(config, path), extra)}</div>`).join("")}</section>`).join("");
