@@ -36,16 +36,21 @@ class CycleReport:
                 + (f" [{top}]" if top else ""))
 
 
+CYCLE_TIMEOUT = 600
+
+
 class PlatformRunner:
     def __init__(self, platform: str, source: Source, analyzer: Analyzer, store: Store,
                  config: AppConfig, *, silent_warmup: bool = True,
-                 on_deal: Callable[[Verdict], None] | None = None):
+                 on_deal: Callable[[Verdict], None] | None = None,
+                 on_progress: Callable[[], None] | None = None):
         self.platform = platform
         self.source = source
         self.analyzer = analyzer
         self.store = store
         self.config = config
         self.on_deal = on_deal  # e.g. print deals in the console for --dry-run
+        self.on_progress = on_progress  # e.g. the watchdog heartbeat
         self.log = logging.getLogger(platform)
         self.warming_up = silent_warmup and not self._has_history()
         self.market = MarketLookup(source, analyzer, store)
@@ -66,10 +71,14 @@ class PlatformRunner:
         while not stop.is_set():
             cycle += 1
             try:
-                report = await self.run_cycle(cycle)
+                # A cycle that never ends (a connection hung forever) is cut short here.
+                report = await asyncio.wait_for(self.run_cycle(cycle), CYCLE_TIMEOUT)
                 self.log.info("Cycle %d done: %s", cycle, report.summary())
                 backoff = scan.backoff_start
                 delay = scan.interval_seconds + random.uniform(0, scan.jitter_seconds)
+            except TimeoutError:
+                delay = backoff
+                self.log.error("Cycle %d took more than %ds, abandoned", cycle, CYCLE_TIMEOUT)
             except RateLimited as e:
                 delay = max(e.retry_after, backoff)
                 self.log.warning("Rate limited, pausing %.0fs", delay)
@@ -82,6 +91,8 @@ class PlatformRunner:
                 delay = backoff
                 self.log.exception("Unexpected error, retrying in %ss", backoff)
                 backoff = min(backoff * 2, scan.backoff_max)
+            if self.on_progress:
+                self.on_progress()
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), timeout=delay)
 

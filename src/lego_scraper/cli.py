@@ -83,6 +83,15 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
     log.info("Lego Scraper %s | %d sets in catalog | platforms: %s%s", __version__, len(catalog),
              ", ".join(platforms), " | DRY RUN" if dry_run else "")
 
+    # Longer than the slowest normal loop (scan + longest error pause), so it only fires on a hang.
+    watchdog = None
+    if not once:
+        from lego_scraper.watchdog import Watchdog
+
+        scan = config.scan
+        watchdog = Watchdog(timeout=max(1800, 2 * (scan.backoff_max + scan.interval_seconds
+                                                   + scan.jitter_seconds) + 600)).start()
+
     sources, runners = [], []
     for p in platforms:
         source = build_source(p, config)
@@ -90,7 +99,8 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
         sources.append(source)
         runners.append(PlatformRunner(p, source, analyzer, store, config,
                                       silent_warmup=not once,
-                                      on_deal=print_deal if dry_run else None))
+                                      on_deal=print_deal if dry_run else None,
+                                      on_progress=watchdog.beat if watchdog else None))
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -132,6 +142,8 @@ async def _run(config: AppConfig, platforms: list[str], *, once: bool, dry_run: 
     except (KeyboardInterrupt, asyncio.CancelledError):
         log.info("Stopping...")
     finally:
+        if watchdog is not None:
+            watchdog.stop()
         if web is not None:
             web.close()
         for s in sources:
