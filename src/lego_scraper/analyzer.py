@@ -27,6 +27,7 @@ NEW_CONDITIONS = {Condition.NEW, Condition.NEW_WITH_TAGS, Condition.NEW_WITHOUT_
 REASONS = {
     "missing_price": "No price",
     "too_cheap": "Price below the configured minimum",
+    "too_expensive": "Price above the configured maximum",
     "no_set_id": "No known Lego set number",
     "multiple_sets": "Several sets in one listing (bulk lot)",
     "banned_words": "Scam or junk keywords",
@@ -92,6 +93,9 @@ class Analyzer:
         free = cfg.free_listings and is_free(listing, cfg.free_max_price)
         if not free and listing.price <= 0:
             return self._reject(listing, "missing_price")
+        if cfg.max_price is not None and listing.price > cfg.max_price:
+            return self._reject(listing, "too_expensive",
+                                f"{listing.price:.2f} € > {cfg.max_price:g} €")
         if not free and cfg.min_price is not None and listing.price < cfg.min_price:
             return self._reject(listing, "too_cheap",
                                 f"{listing.price:.2f} € < {cfg.min_price:g} €")

@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Any
 
 from lego_scraper.analyzer import REASONS
+from lego_scraper.deal import says_sealed
 from lego_scraper.models import Verdict
 
 
@@ -43,6 +44,9 @@ def verdict_json(v: Verdict) -> dict:
         "market_median": v.market_median,
         "market_samples": v.market_samples,
         "previous_price": v.previous_price,
+        "market_live": bool(v.extra.get("market_live")),
+        "market_p25": v.extra.get("market_p25"),
+        "sealed": says_sealed(v.listing),
         "free": bool(v.extra.get("free")),
         "negotiation": to_json(v.negotiation),
         "profit": to_json(v.profit),

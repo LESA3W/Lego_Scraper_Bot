@@ -165,6 +165,8 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 .photo img.shot.ok { opacity: 1; }
 .photo .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); }
 .photo .none svg { width: 44px; height: 44px; stroke-width: 1.5; }
+.sealed { position: absolute; top: 48px; left: 10px; background: rgba(20,18,16,.72); color: #fff; font: 700 12px/1 var(--body);
+  padding: 5px 8px; border-radius: 999px; backdrop-filter: blur(4px); }
 .off.free { background: var(--yellow); color: #1b1813; box-shadow: 0 2px 8px rgba(180,140,0,.4); }
 .off { position: absolute; top: 10px; left: 10px; background: var(--green-solid); color: #fff; font: 800 15px/1 var(--display);
   padding: 7px 10px; border-radius: 999px; letter-spacing: -.01em; box-shadow: 0 2px 8px rgba(10,90,45,.35); }
@@ -312,10 +314,11 @@ function cardHtml(d) {
     : n ? `${ic("tag")}<span>Vise <b>${eur(n.target)}</b> (−${n.pct} %) · ouvre à <b>${eur(n.opening)}</b></span>`
                  : `${ic("tag")}<span>Pas d'estimation de négo</span>`;
   const profit = p
-    ? `<div class="profit" title="Sans négo – avec négo, si tu revends ~${eur(Math.round(p.resale))}"><small>Bénéfice${p.resale ? ` · revente ~${eur(Math.round(p.resale))}` : ""}</small><b>${d.free || p.profit_listed === p.profit_target ? signed(p.profit_target) : `${signed(p.profit_listed)}<span class="to">–</span>${signed(p.profit_target)}`}</b></div>`
+    ? `<div class="profit" title="Sans négo – avec négo, si tu revends ~${eur(Math.round(p.resale))}${d.market_live ? ` : médiane ${eur(d.market_median)} des autres annonces neuves de ce set sur Vinted, sans celle-ci` : ""}"><small>Bénéfice${p.resale ? ` · revente ~${eur(Math.round(p.resale))}` : ""}${d.market_live && d.market_samples ? ` (${d.market_samples} annonces neuves)` : ""}</small><b>${d.free || p.profit_listed === p.profit_target ? signed(p.profit_target) : `${signed(p.profit_listed)}<span class="to">–</span>${signed(p.profit_target)}`}</b></div>`
     : `<div class="profit na"><small>Bénéfice</small><b>-</b></div>`;
   return `
     <div class="photo">${photo}
+      ${d.sealed ? `<span class="sealed">Scellé</span>` : ""}
       ${d.free ? `<span class="off free">Gratuit</span>` : d.discount_pct != null ? `<span class="off">−${Math.round(d.discount_pct)} %</span>` : ""}
       ${src}
       <div class="ctl"><span class="seen-tag">${ic("eye")}Déjà vu</span><button class="hide" type="button" data-act="toggle-hide"></button></div>
@@ -339,7 +342,7 @@ function cardHtml(d) {
 
 // What decides whether a card must be rebuilt. Seen, hidden and the age are patched in place,
 // so their transitions can play.
-const sigOf = d => JSON.stringify([d.listing, d.negotiation, d.profit, d.set, d.discount_pct, d.reference_price, d.previous_price, d.free]);
+const sigOf = d => JSON.stringify([d.listing, d.negotiation, d.profit, d.set, d.discount_pct, d.reference_price, d.previous_price, d.free, d.sealed, d.market_samples]);
 
 function patch(el, d) {
   el.classList.toggle("is-seen", !!d.seen);
@@ -722,7 +725,9 @@ const SECTIONS = [
     ["filters.free_listings", "Garder les annonces gratuites et les dons", "bool", "Toujours affichées, même si elles cassent les règles de prix. Il faut quand même le bon set, neuf, sans mot interdit."],
     ["filters.free_max_price", "Prix considéré comme gratuit", "money", "Jusqu'à ce prix (1 € = le minimum Vinted). Un titre « don », « gratuit » ou « à donner » compte jusqu'à 5 €."],
     ["filters.min_price", "Prix minimum de l'annonce", "optmoney", "Les annonces moins chères sont rejetées, sauf les gratuites. Vide = aucun minimum."],
+    ["filters.max_price", "Prix maximum de l'annonce", "optmoney", "Les annonces plus chères sont rejetées. Vide = aucun maximum."],
     ["deal.min_profit", "Bénéfice minimum", "optmoney", "Après négo. Vide = aucun minimum."],
+    ["deal.live_market", "Chercher le prix de revente sur Vinted", "bool", "Pour chaque affaire, le bot cherche ce set en neuf sur Vinted et prend la médiane des autres annonces (sans celle trouvée)."],
     ["filters.discount.min", "Remise minimum", "pct", "En dessous, ce n'est pas une affaire."],
     ["filters.discount.max", "Remise maximum", "pct", "Au-dessus, c'est sûrement une arnaque."],
     ["filters.discount.basis", "Prix de référence", "select", "", [["retail", "Prix neuf"], ["market", "Médiane du marché"], ["best", "Le plus favorable"]]],

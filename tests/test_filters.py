@@ -44,6 +44,7 @@ BAD = [
     ("Lego figurine Mandalorien 75319", "", "figurine"),
     ("Lego 21338 Maison en A - Entièrement démonté", "", "demonte"),
     ("Lego 75192", "Déjà monté une fois puis rangé", "deja monte"),
+    ("Lego 75192 neuf", "Boîte ouverte mais sachets intacts", "boite ouverte"),
 ]
 
 

@@ -7,7 +7,7 @@
 > discount, negotiation target and resale profit.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![Tests](https://img.shields.io/badge/tests-107%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-114%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-PolyForm--NC--1.0.0-orange)
 
 ## Demo
@@ -98,7 +98,10 @@ flowchart LR
   it already is and round prices. The reasons are printed under the number.
 - **Resale profit.** Profit at the listed price and at the negotiated price,
   after Vinted's buyer protection fee (computed exactly: 0.70 € + 5%) and
-  shipping. The resale price is the market median the bot has observed for
+  shipping. The resale price comes from a live search: for each deal the bot
+  looks up that exact set number among new listings, drops the deal itself
+  and the absurd prices, and takes the median of the rest. Without enough
+  comparables, it falls back to the market median the bot has observed for
   the set when it has enough data, otherwise the median for its theme (Icons
   sells near the shop price, Ninjago far below), and only then a fixed share
   of the reference price. Set
@@ -236,7 +239,7 @@ src/lego_scraper/
 ├── store.py        SQLite state and price history
 ├── config.py       strict config schema
 └── sources/        vinted.py, leboncoin.py
-tests/              107 tests, real listing titles as fixtures
+tests/              114 tests, real listing titles as fixtures
 data/legos.json     reference database (2,103 sets, refreshed weekly)
 ```
 
@@ -269,7 +272,7 @@ ruff check src tests
 - SQLite replaces `seen.json`, which was rewritten in full after every
   listing and never pruned.
 - A set with no reference price no longer crashes the whole cycle.
-- 107 tests, strict config, a real CLI, a deals website and a local JSON API.
+- 114 tests, strict config, a real CLI, a deals website and a local JSON API.
 
 ## Learnings
 

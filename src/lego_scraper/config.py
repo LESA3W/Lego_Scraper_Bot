@@ -56,6 +56,7 @@ class SellerConfig(_Strict):
 
 class FiltersConfig(_Strict):
     min_price: float | None = Field(None, ge=0, description="Reject listings cheaper than this")
+    max_price: float | None = Field(None, ge=0, description="Reject listings dearer than this")
     free_listings: bool = Field(True, description="Always keep free and donated new sets")
     free_max_price: float = Field(1.0, ge=0,
                                   description="At or below this price, a listing counts as free")
@@ -87,6 +88,8 @@ class DealConfig(_Strict):
     resale_fee_pct: float = Field(0.0, ge=0, le=50, description="Seller fees when you resell")
     resale_shipping_cost: float = Field(0.0, ge=0, description="Shipping you pay when reselling")
     min_profit: float | None = Field(None, description="Only alert above this negotiated profit")
+    live_market: bool = Field(
+        True, description="Search each deal's set on the platform to price the resale")
 
 
 # One search per watched theme (the catalog holds the same themes).

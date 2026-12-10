@@ -207,6 +207,21 @@ class VintedSource:
         listings = [parse_catalog_item(r, self.base_url) for r in raw_items]
         return [item for item in listings if item]
 
+    async def market_listings(self, set_id: str) -> list[Listing]:
+        """New listings of one set, most relevant first: what the set really sells for.
+
+        ``status_ids[]`` 6 and 1 are Vinted's "new with tags" and "new without tags".
+        """
+        params = {"search_text": f"lego {set_id}", "order": "relevance",
+                  "status_ids[]": ["6", "1"]}
+        payload = await self._get(f"{self.base_url}/catalog", params, rsc=True)
+        raw_items = extract_catalog_items(payload)
+        if not raw_items and '"items":[]' not in payload:
+            raw_items = extract_catalog_items(
+                rsc_payload(await self._get(f"{self.base_url}/catalog", params)))
+        listings = [parse_catalog_item(r, self.base_url) for r in raw_items]
+        return [item for item in listings if item]
+
     async def enrich(self, listing: Listing) -> Listing:
         payload = await self._get(listing.url, rsc=True)
         if '"feedback_reputation"' not in payload and '"description"' not in payload:

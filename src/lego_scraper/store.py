@@ -52,6 +52,11 @@ CREATE TABLE IF NOT EXISTS deals (
     payload TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_deals_ts ON deals (ts);
+CREATE TABLE IF NOT EXISTS market (
+    set_id TEXT PRIMARY KEY,
+    ts REAL NOT NULL,
+    prices TEXT NOT NULL
+);
 """
 
 DAY = 86_400
@@ -213,6 +218,18 @@ class Store:
         ):
             latest[(platform, listing_id)] = (set_id, price)
         return list(latest.values())
+
+    def get_market(self, set_id: str, max_age: float) -> dict[str, float] | None:
+        """Comparable new listings of a set (listing id -> price), if searched recently."""
+        row = self.db.execute("SELECT ts, prices FROM market WHERE set_id=?", (set_id,)).fetchone()
+        if row is None or time.time() - row[0] > max_age:
+            return None
+        return json.loads(row[1])
+
+    def save_market(self, set_id: str, prices: dict[str, float]) -> None:
+        self.db.execute("INSERT OR REPLACE INTO market VALUES (?, ?, ?)",
+                        (set_id, time.time(), json.dumps(prices)))
+        self.db.commit()
 
     def record_event(self, platform: str, kind: str, reason: str | None = None) -> None:
         self.db.execute(

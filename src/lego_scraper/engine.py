@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from lego_scraper.analyzer import Analyzer
 from lego_scraper.config import AppConfig
 from lego_scraper.deal import estimate_negotiation, estimate_profit, listing_age_days
+from lego_scraper.market import MarketLookup
 from lego_scraper.models import Listing, Verdict
 from lego_scraper.serialize import verdict_json
 from lego_scraper.sources import RateLimited, Source, SourceError
@@ -47,6 +48,7 @@ class PlatformRunner:
         self.on_deal = on_deal  # e.g. print deals in the console for --dry-run
         self.log = logging.getLogger(platform)
         self.warming_up = silent_warmup and not self._has_history()
+        self.market = MarketLookup(source, analyzer, store)
 
     def _has_history(self) -> bool:
         row = self.store.db.execute(
@@ -86,6 +88,7 @@ class PlatformRunner:
     async def run_cycle(self, cycle: int = 1) -> CycleReport:
         scan = self.config.scan
         report = CycleReport()
+        self.market.done_this_cycle = 0
         pages = [1] + (list(scan.deep_pages) if cycle % scan.deep_scan_every == 0 else [])
         searches = self.config.platform(self.platform).searches
 
@@ -147,6 +150,13 @@ class PlatformRunner:
         notified_price = seen.notified_price if seen else None
         if v.needs_enrichment:  # warm-up: record without loading details
             v.accepted, v.reason = False, "warmup"
+
+        if v.accepted and not warmup and not v.extra.get("free") and self.config.deal.live_market:
+            # What this exact set sells for, new, without the listing we just found.
+            q = await self.market.quote_for(v.match.set.id, exclude=li.id)
+            if q:
+                v.market_median, v.market_samples = q.median, q.count
+                v.extra["market_p25"], v.extra["market_live"] = q.p25, True
 
         if v.accepted:
             deal_cfg = self.config.deal

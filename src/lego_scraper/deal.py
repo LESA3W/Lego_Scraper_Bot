@@ -58,6 +58,18 @@ def is_free(listing: Listing, max_price: float) -> bool:
     return listing.price <= FREE_TEXT_MAX_PRICE and _has(_FREE, normalize(listing.title))
 
 
+SEALED_WORDS = ["scelle", "scellee", "jamais ouvert", "jamais ouverte", "non ouvert",
+                "non ouverte", "sous blister", "sous film", "emballage d origine", "sealed",
+                "versiegelt", "ovp"]
+_SEALED = [phrase_pattern(p) for p in SEALED_WORDS]
+
+
+def says_sealed(listing: Listing) -> bool:
+    """The text says the box was never opened. Not proof, but the best signal there is
+    without looking at the photos."""
+    return _has(_SEALED, normalize(f"{listing.title}\n{listing.description}"))
+
+
 def vinted_buyer_fee(price: float) -> float:
     return round(0.70 + 0.05 * price, 2)
 
