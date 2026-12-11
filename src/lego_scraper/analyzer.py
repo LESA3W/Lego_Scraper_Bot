@@ -28,6 +28,7 @@ REASONS = {
     "missing_price": "No price",
     "too_cheap": "Price below the configured minimum",
     "too_expensive": "Price above the configured maximum",
+    "too_old": "Listing older than the configured maximum age",
     "no_set_id": "No known Lego set number",
     "multiple_sets": "Several sets in one listing (bulk lot)",
     "banned_words": "Scam or junk keywords",
@@ -93,6 +94,10 @@ class Analyzer:
         free = cfg.free_listings and is_free(listing, cfg.free_max_price)
         if not free and listing.price <= 0:
             return self._reject(listing, "missing_price")
+        if cfg.max_age_days and listing.listed_at:
+            age_days = (time.time() - listing.listed_at) / 86_400
+            if age_days > cfg.max_age_days:
+                return self._reject(listing, "too_old", f"{age_days:.0f} days")
         if cfg.max_price is not None and listing.price > cfg.max_price:
             return self._reject(listing, "too_expensive",
                                 f"{listing.price:.2f} € > {cfg.max_price:g} €")

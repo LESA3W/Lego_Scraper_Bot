@@ -934,6 +934,7 @@ const SECTIONS = [
     ["filters.free_max_price", "Prix considéré comme gratuit", "money", "Jusqu'à ce prix (1 € = le minimum Vinted). Un titre « don », « gratuit » ou « à donner » compte jusqu'à 5 €."],
     ["filters.min_price", "Prix minimum de l'annonce", "optmoney", "Les annonces moins chères sont rejetées, sauf les gratuites. Vide = aucun minimum."],
     ["filters.max_price", "Prix maximum de l'annonce", "optmoney", "Les annonces plus chères sont rejetées. Vide = aucun maximum."],
+    ["filters.max_age_days", "Ancienneté maximum des annonces", "int", "En jours. Au-delà, l'annonce est ignorée, aussi dans le calcul du prix du marché. 365 = un an."],
     ["deal.min_profit", "Bénéfice minimum", "optmoney", "Après négo. Vide = aucun minimum."],
     ["deal.live_market", "Chercher le prix de revente sur Vinted", "bool", "Pour chaque affaire, le bot cherche ce set en neuf sur Vinted et prend la médiane des autres annonces (sans celle trouvée)."],
     ["filters.discount.min", "Remise minimum", "pct", "En dessous, ce n'est pas une affaire."],

@@ -71,3 +71,24 @@ def test_builtin_words_can_be_switched_off():
                         ignored=["abimee", "boite abimee"])
     assert result.ok, result.hits
     assert not check_text("Lot Lego Star Wars", "", ignored=["abimee"]).ok
+
+
+@pytest.mark.parametrize(("title", "description"), [
+    ("Lego Ideas 21319", "Seuls les 2 premiers sachets ont été ouverts ( ils sont complets ), "
+                         "les autres sont encore neufs et scellés"),
+    ("Lego 75192 neuf", "Boîte déballée pour vérifier le contenu"),
+    ("Lego 42115", "La boîte a été ouverte mais rien n'a été monté"),
+])
+def test_opened_boxes_are_caught_in_any_phrasing(title, description):
+    result = check_text(title, description)
+    assert not result.ok and any("(opened)" in h for h in result.hits), result.hits
+
+
+@pytest.mark.parametrize("description", [
+    "Neuf, jamais ouvert", "Boîte non ouverte, sachets jamais ouverts",
+    "Prix ouvert à la négociation", "Ouvert aux offres raisonnables",
+    "Je reste ouvert, n'hésitez pas", "Jamais été ouvert ni monté",
+])
+def test_unopened_and_price_talk_pass(description):
+    result = check_text("Lego 75192 neuf", description)
+    assert result.ok, result.hits

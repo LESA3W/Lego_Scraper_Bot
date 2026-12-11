@@ -149,6 +149,29 @@ def _strip_safe(text: str) -> str:
     return text
 
 
+_OPENED = re.compile(r"^(?:ouverte?s?|deballee?s?|depaquetee?s?)$")
+_NEGATION = {"non", "pas", "jamais", "ni", "sans", "aucun", "aucune", "rien"}
+_STILL = {"reste", "suis", "restons", "sommes"}  # "je reste ouvert" is about the price
+_OFFER_NEXT = {"a", "aux", "au", "toute", "toutes"}  # "ouvert aux offres"
+
+
+def opened_hits(norm_text: str) -> list[str]:
+    """Words saying the box or its bags were opened, in any phrasing ("les 2 premiers
+    sachets ont été ouverts", "boîte déballée"), but not "jamais ouvert" or "ouvert aux
+    offres"."""
+    words = re.findall(r"[a-z0-9]+", norm_text)
+    hits = []
+    for i, w in enumerate(words):
+        if not _OPENED.match(w):
+            continue
+        before = set(words[max(0, i - 3):i])
+        after = words[i + 1] if i + 1 < len(words) else ""
+        if before & _NEGATION or before & _STILL or after in _OFFER_NEXT:
+            continue
+        hits.append(w)
+    return hits
+
+
 def check_text(
     title: str, description: str = "", extra_banned: list[str] | None = None,
     ignored: list[str] | None = None,
@@ -175,6 +198,8 @@ def check_text(
         m = pattern.search(norm_all)
         if m:
             hits.append(m.group(0).strip())
+    if "ouvert" not in off:
+        hits.extend(f"{w} (opened)" for w in dict.fromkeys(opened_hits(norm_all)))
     for pattern in BANNED_TITLE_PATTERNS:
         m = pattern.search(norm_title)
         if m:

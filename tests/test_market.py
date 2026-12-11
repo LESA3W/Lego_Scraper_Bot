@@ -88,3 +88,25 @@ def test_dropped_prices_are_shown_but_not_used():
                "c": {"id": "c", "price": 175}, "fig": {"id": "fig", "price": 15}})
     assert [(i["id"], i["used"]) for i in q.items] == [
         ("c", True), ("a", True), ("b", True), ("fig", False)]
+
+
+def test_listing_age_comes_from_the_vinted_id():
+    from lego_scraper.sources.vinted import estimate_listed_at
+
+    day = 86_400
+    assert abs(estimate_listed_at(11_169_113_950) - 1_796_947_200) < day  # 11 Dec 2026
+    thirteen_months = 1_796_947_200 - estimate_listed_at(7_376_977_114)
+    assert 390 * day < thirteen_months < 400 * day
+    assert estimate_listed_at("not a number") is None
+
+
+def test_old_listings_are_left_out(catalog, analyzer, config):
+    import time
+
+    now, old = time.time(), time.time() - 400 * 86_400
+    listings = [make_listing(id="new", title="Lego 75300 neuf", price=35, listed_at=now),
+                make_listing(id="old", title="Lego 75300 neuf", price=90, listed_at=old)]
+    assert list(comparables(listings, "75300", catalog, max_age_days=365)) == ["new"]
+    config.filters.max_age_days = 365
+    v = analyzer.evaluate(enriched(price=20.0, listed_at=old))
+    assert not v.accepted and v.reason == "too_old"

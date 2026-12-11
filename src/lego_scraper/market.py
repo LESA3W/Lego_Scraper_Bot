@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import statistics
+import time
 from dataclasses import dataclass, field
 
 from lego_scraper.catalog import LegoCatalog
@@ -38,18 +39,23 @@ class Quote:
 
 def _item(li: Listing) -> dict:
     return {"id": li.id, "title": li.title, "price": li.price, "url": li.url,
-            "image": li.image, "condition": li.condition.value}
+            "image": li.image, "condition": li.condition.value, "listed_at": li.listed_at}
 
 
 def _price(value) -> float:
     return float(value["price"] if isinstance(value, dict) else value)
 
 
-def comparables(listings: list[Listing], set_id: str, catalog: LegoCatalog) -> dict[str, dict]:
-    """listing id -> listing summary, for listings that are this set alone, new, no junk."""
+def comparables(listings: list[Listing], set_id: str, catalog: LegoCatalog,
+                max_age_days: int | None = None) -> dict[str, dict]:
+    """listing id -> listing summary, for listings that are this set alone, new, no junk,
+    and not older than ``max_age_days`` (a price from two years ago is not the market)."""
     out: dict[str, dict] = {}
+    oldest = time.time() - max_age_days * 86_400 if max_age_days else None
     for li in listings:
         if li.condition not in NEW or not li.price or li.price <= 1:
+            continue
+        if oldest and li.listed_at and li.listed_at < oldest:
             continue
         matches = catalog.find_matches(li.title, "")
         if not matches or matches[0].set.id != set_id or len(matches) >= 3:
@@ -119,7 +125,8 @@ class MarketLookup:
             except (RateLimited, SourceError) as e:
                 log.warning("Market search for %s failed: %s", set_id, e)
                 return None
-            cached = comparables(list(found.values()), set_id, self.analyzer.catalog)
+            cached = comparables(list(found.values()), set_id, self.analyzer.catalog,
+                                 self.analyzer.config.filters.max_age_days)
             self.store.save_market(set_id, cached)
             log.info("Market %s: %d listings found, %d comparable", set_id, len(found),
                      len(cached))

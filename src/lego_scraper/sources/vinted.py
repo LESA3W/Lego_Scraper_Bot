@@ -11,6 +11,7 @@ same JSON the page is rendered from. We read that, and fall back to the
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import logging
 import random
@@ -27,6 +28,43 @@ log = logging.getLogger("vinted")
 USER_AGENT = f"lego-scraper-bot/{__version__} (+https://github.com/lesa3w/Lego_Scraper_Bot)"
 
 PAGE_SIZE = 96  # listings per catalog page
+
+# Vinted shows no listing date in search results, but item ids grow with time. These
+# anchors pair an id with the "Ajouté il y a ..." of its page, read on 11 Dec 2026;
+# between them the date is interpolated, after the last one extrapolated at the recent
+# pace (about 15.6 million ids a day). Good to about two weeks over a year.
+_ID_ANCHORS = [  # (item id, unix time)
+    (1_641_931_305, 1_670_716_800),   # ~4 years
+    (7_376_977_114, 1_762_819_200),   # ~13 months
+    (8_242_009_782, 1_773_187_200),   # ~9 months
+    (9_350_950_612, 1_783_728_000),   # ~5 months
+    (9_945_153_623, 1_789_084_800),   # ~3 months
+    (10_403_031_452, 1_792_713_600),  # ~7 weeks
+    (10_668_737_367, 1_793_923_200),  # ~5 weeks
+    (10_832_422_260, 1_795_132_800),  # ~3 weeks
+    (10_960_108_465, 1_795_737_600),  # ~2 weeks
+    (11_056_416_006, 1_796_342_400),  # ~1 week
+    (11_139_695_972, 1_796_774_400),  # ~2 days
+    (11_169_113_950, 1_796_947_200),  # 11 Dec 2026
+]
+_IDS_PER_SECOND = 15_600_000 / 86_400
+
+
+def estimate_listed_at(item_id: str | int) -> float | None:
+    """Approximate publication time of a Vinted listing from its id."""
+    try:
+        i = int(item_id)
+    except (TypeError, ValueError):
+        return None
+    first, last = _ID_ANCHORS[0], _ID_ANCHORS[-1]
+    if i <= first[0]:
+        return float(first[1])
+    if i >= last[0]:
+        return last[1] + (i - last[0]) / _IDS_PER_SECOND
+    for (i0, t0), (i1, t1) in itertools.pairwise(_ID_ANCHORS):
+        if i0 <= i <= i1:
+            return t0 + (t1 - t0) * (i - i0) / (i1 - i0)
+    return None
 
 _RSC_CHUNK = re.compile(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', re.S)
 _CONDITION_IN_LABEL = re.compile(r"(?:condition|etat|état)\s*:\s*([^,]+)", re.I)
@@ -114,6 +152,7 @@ def parse_catalog_item(raw: dict, base_url: str) -> Listing | None:
         seller_url=f"{base_url}/member/{user['id']}" if user.get("id") else "",
         seller_is_pro=bool(user.get("isBusiness")),
         favourites=p.get("favouriteCount"),
+        listed_at=estimate_listed_at(p["id"]),
     )
 
 
