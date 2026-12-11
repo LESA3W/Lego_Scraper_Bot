@@ -100,7 +100,8 @@ class Api:
     def handle_post(self, path: str, body: Any) -> Any:
         parts = [p for p in path.split("/") if p]
         flags = {"seen": {"seen": True}, "unseen": {"seen": False},
-                 "hide": {"hidden": True}, "unhide": {"hidden": False}}
+                 "hide": {"hidden": True}, "unhide": {"hidden": False},
+                 "fav": {"fav": True}, "unfav": {"fav": False}}
         if len(parts) == 4 and parts[:2] == ["api", "deals"] and parts[3] in flags:
             if not parts[2].isdigit():
                 raise HttpError(400, "deal id must be numeric")

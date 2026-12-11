@@ -184,6 +184,13 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
   max-width: 0; opacity: 0; padding-left: 0; transition: max-width 260ms var(--ease-out), opacity 180ms ease, padding-left 260ms var(--ease-out); }
 .seen-tag svg.i { width: 14px; height: 14px; }
 .card.is-seen .seen-tag { max-width: 90px; opacity: 1; padding-left: 12px; }
+.fav { width: 36px; height: 36px; border: 0; cursor: pointer; border-radius: 50%; display: grid; place-items: center; color: #fff; background: transparent;
+  transition: background-color 150ms ease, transform 160ms var(--ease-out), color 150ms ease; }
+.fav:hover { background: rgba(255,255,255,.14); }
+.fav:active { transform: scale(.9); }
+.fav svg.i { width: 18px; height: 18px; transition: transform 220ms var(--ease-out); }
+.card.is-fav .fav { color: var(--yellow); }
+.card.is-fav .fav svg.i { fill: var(--yellow); transform: scale(1.08); }
 .hide { width: 36px; height: 36px; border: 0; cursor: pointer; border-radius: 50%; display: grid; place-items: center; color: #fff; background: transparent;
   transition: background-color 150ms ease, transform 160ms var(--ease-out); }
 .hide:hover { background: rgba(255,255,255,.14); }
@@ -350,7 +357,8 @@ const LBC = """ + '"' + LEBONCOIN_LOGO + '"' + r""", EBAY = """ + '"' + EBAY_LOG
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const DEFAULT_FILTERS = { q: "", theme: "all", platform: "all", seen: "all", priceMin: "", priceMax: "", profitMin: "", discountMin: "", sort: "new" };
 const saved = (() => { try { return JSON.parse(localStorage.getItem("filters") || "{}"); } catch (e) { return {}; } })();
-const state = { deals: [], lastId: 0, showHidden: false, sound: localStorage.getItem("sound") === "1", unseenTab: 0,
+const pendingFav = new Set();  // star clicks not yet saved on the server
+const state = { deals: [], lastId: 0, showHidden: false, showFav: false, sound: localStorage.getItem("sound") === "1", unseenTab: 0,
   f: { ...DEFAULT_FILTERS, ...saved }, panelOpen: false };
 const grid = document.getElementById("grid");
 const nodes = new Map();  // deal id -> { el, sig }
@@ -399,7 +407,7 @@ function cardHtml(d) {
       ${d.sealed ? `<span class="sealed">Scellé</span>` : ""}
       ${d.free ? `<span class="off free">Gratuit</span>` : d.discount_pct != null ? `<span class="off">−${Math.round(d.discount_pct)} %</span>` : ""}
       ${src}
-      <div class="ctl"><span class="seen-tag">${ic("eye")}Déjà vu</span><button class="hide" type="button" data-act="toggle-hide"></button></div>
+      <div class="ctl"><span class="seen-tag">${ic("eye")}Déjà vu</span><button class="fav" type="button" data-act="toggle-fav">${ic("star")}</button><button class="hide" type="button" data-act="toggle-hide"></button></div>
     </div>
     <div class="body">
       <div class="set">${set.theme && set.theme !== "Star Wars" ? `<span class="theme">${esc(set.theme)}</span>` : ""}<b>${esc(set.id || "")}</b>${set.id ? " · " : ""}${esc(set.name || "Set")}</div>
@@ -424,6 +432,10 @@ const sigOf = d => JSON.stringify([d.listing, d.negotiation, d.profit, d.set, d.
 
 function patch(el, d) {
   el.classList.toggle("is-seen", !!d.seen);
+  el.classList.toggle("is-fav", !!d.fav);
+  const fav = el.querySelector(".fav");
+  const favLabel = d.fav ? "Retirer des favoris" : "Mettre en favori";
+  if (fav.getAttribute("aria-label") !== favLabel) { fav.setAttribute("aria-label", favLabel); fav.title = favLabel; }
   const hide = el.querySelector(".hide");
   const label = d.hidden ? "Réafficher cette annonce" : "Masquer cette annonce";
   if (hide.getAttribute("aria-label") !== label) {
@@ -444,7 +456,8 @@ function visible() {
   const pMin = num(f.priceMin), pMax = num(f.priceMax), gain = num(f.profitMin), off = num(f.discountMin);
   let list = state.deals.filter(d => {
     const l = d.listing || {};
-    if (state.showHidden ? !d.hidden : d.hidden) return false;
+    if (state.showFav) { if (!d.fav) return false; }
+    else if (state.showHidden ? !d.hidden : d.hidden) return false;
     if (f.platform !== "all" && l.platform !== f.platform) return false;
     if (f.theme !== "all" && (d.set?.theme || "Star Wars") !== f.theme) return false;
     if (f.seen === "unseen" && d.seen) return false;
@@ -511,14 +524,17 @@ function render({ stagger = false, fresh = new Set() } = {}) {
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1)
       n.el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(0.77, 0, 0.175, 1)" });
   }
-  document.getElementById("count").innerHTML = state.showHidden
+  document.getElementById("count").innerHTML = state.showFav
+    ? `<b>${list.length}</b> favori${list.length > 1 ? "s" : ""}`
+    : state.showHidden
     ? `<b>${list.length}</b> masquée${list.length > 1 ? "s" : ""}`
     : `<b>${list.length}</b> affaire${list.length > 1 ? "s" : ""}`;
   const empty = document.getElementById("empty");
   empty.hidden = list.length > 0;
   if (!list.length) {
     const filtered = activeFilters() > 0;
-    empty.innerHTML = state.showHidden ? "<b>Aucune annonce masquée</b>Les annonces que tu masques arrivent ici."
+    empty.innerHTML = state.showFav ? "<b>Aucun favori</b>Touche l'étoile d'une carte pour la garder ici."
+      : state.showHidden ? "<b>Aucune annonce masquée</b>Les annonces que tu masques arrivent ici."
       : filtered ? `<b>Aucune affaire avec ces filtres</b>Élargis les filtres pour en voir plus.<br><button class="go" type="button" id="clear">Effacer les filtres</button>`
       : "<b>Aucune affaire pour l'instant</b>Les nouvelles affaires s'affichent ici toutes seules.";
     document.getElementById("clear")?.addEventListener("click", clearFilters);
@@ -555,6 +571,13 @@ grid.addEventListener("click", e => {
   const d = state.deals.find(x => x.id === Number(el.closest(".card").dataset.id));
   if (!d) return;
   if (el.dataset.act === "market") { openMarket(d, el); return; }
+  if (el.dataset.act === "toggle-fav") {
+    e.preventDefault();
+    d.fav = !d.fav; render(); pendingFav.add(d.id);
+    send(d.id, d.fav ? "fav" : "unfav").finally(() => pendingFav.delete(d.id));
+    toast(d.fav ? "Ajouté aux favoris" : "Retiré des favoris");
+    return;
+  }
   if (el.dataset.act === "seen") {
     if (!d.seen) { d.seen = true; setTimeout(() => { render(); send(d.id, "seen"); }, 0); }
     return;  // the link opens normally
@@ -742,7 +765,8 @@ function renderTools() {
   if (!tools.contains(fwrap)) tools.prepend(fwrap);
   tools.querySelectorAll(":scope > .chip").forEach(c => c.remove());
   tools.append(
-    chip(`${ic("eye-off")}Masquées <span class="n">${state.deals.filter(d => d.hidden).length}</span>`, state.showHidden, () => { state.showHidden = !state.showHidden; render({ stagger: true }); }),
+    chip(`${ic("star")}Favoris <span class="n">${state.deals.filter(d => d.fav).length}</span>`, state.showFav, () => { state.showFav = !state.showFav; state.showHidden = false; render({ stagger: true }); }),
+    chip(`${ic("eye-off")}Masquées <span class="n">${state.deals.filter(d => d.hidden).length}</span>`, state.showHidden, () => { state.showHidden = !state.showHidden; state.showFav = false; render({ stagger: true }); }),
     chip(state.sound ? ic("bell") : ic("bell-off"), state.sound, () => {
       state.sound = !state.sound; localStorage.setItem("sound", state.sound ? "1" : "0");
       if (state.sound) beep(); renderTools(); }, state.sound ? "Couper le son des nouvelles affaires" : "Jouer un son à chaque nouvelle affaire"),
@@ -758,7 +782,8 @@ async function poll() {
     const fresh = firstLoad ? [] : data.deals.filter(d => d.id > state.lastId);
     // Keep local seen/hidden choices that the server has not confirmed yet.
     const local = new Map(state.deals.map(d => [d.id, d]));
-    state.deals = data.deals.map(d => ({ ...d, seen: d.seen || !!local.get(d.id)?.seen }));
+    state.deals = data.deals.map(d => ({ ...d, seen: d.seen || !!local.get(d.id)?.seen,
+      fav: pendingFav.has(d.id) ? local.get(d.id)?.fav : d.fav }));
     state.lastId = Math.max(state.lastId, ...data.deals.map(d => d.id), 0);
     if (fresh.length) {
       if (state.sound) beep();

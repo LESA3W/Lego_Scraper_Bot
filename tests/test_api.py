@@ -206,3 +206,14 @@ async def test_post_needs_the_custom_header(api):
         raw = await reader.read()
         writer.close()
     assert raw.startswith(b"HTTP/1.1 403")
+
+
+def test_favourites_are_kept_by_the_cleanup(store):
+    store.record_deal("vinted", "1", {"listing": {"title": "A"}})
+    store.record_deal("vinted", "2", {"listing": {"title": "B"}})
+    deals = {d["listing"]["title"]: d["id"] for d in store.recent_deals()}
+    store.mark_deal(deals["A"], fav=True)
+    assert [d["fav"] for d in store.recent_deals()] == [False, True]
+    store.db.execute("UPDATE deals SET ts=0")
+    store.prune(keep_days=1)
+    assert [d["listing"]["title"] for d in store.recent_deals()] == ["A"]

@@ -85,7 +85,7 @@ class Store:
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='deals'").fetchone()
         self.db.executescript(SCHEMA)
         columns = {row[1] for row in self.db.execute("PRAGMA table_info(deals)")}
-        for column in ("seen_at", "hidden_at"):
+        for column in ("seen_at", "hidden_at", "fav_at"):
             if column not in columns:
                 self.db.execute(f"ALTER TABLE deals ADD COLUMN {column} REAL")
         if not had_deals:
@@ -129,18 +129,19 @@ class Store:
 
     def recent_deals(self, limit: int = 100, after_id: int = 0) -> list[dict]:
         rows = self.db.execute(
-            "SELECT id, ts, payload, seen_at, hidden_at FROM deals WHERE id>? "
+            "SELECT id, ts, payload, seen_at, hidden_at, fav_at FROM deals WHERE id>? "
             "ORDER BY id DESC LIMIT ?",
             (after_id, limit),
         ).fetchall()
         return [{**json.loads(p), "id": i, "ts": ts, "seen": seen is not None,
-                 "hidden": hidden is not None} for i, ts, p, seen, hidden in rows]
+                 "hidden": hidden is not None, "fav": fav is not None}
+                for i, ts, p, seen, hidden, fav in rows]
 
     def mark_deal(self, deal_id: int, *, seen: bool | None = None,
-                  hidden: bool | None = None) -> bool:
+                  hidden: bool | None = None, fav: bool | None = None) -> bool:
         """Set or clear the seen / hidden flags of a deal. False if it does not exist."""
         sets, args = [], []
-        for column, value in (("seen_at", seen), ("hidden_at", hidden)):
+        for column, value in (("seen_at", seen), ("hidden_at", hidden), ("fav_at", fav)):
             if value is not None:
                 sets.append(f"{column}=?")
                 args.append(time.time() if value else None)
@@ -277,7 +278,8 @@ class Store:
         self.db.execute("DELETE FROM listings WHERE last_seen<?", (cutoff,))
         self.db.execute("DELETE FROM price_history WHERE observed_at<?", (cutoff,))
         self.db.execute("DELETE FROM events WHERE ts<?", (cutoff,))
+        # Favourites are kept: the person chose to keep them.
         self.db.execute("DELETE FROM deal_market WHERE deal_id IN "
-                        "(SELECT id FROM deals WHERE ts<?)", (cutoff,))
-        self.db.execute("DELETE FROM deals WHERE ts<?", (cutoff,))
+                        "(SELECT id FROM deals WHERE ts<? AND fav_at IS NULL)", (cutoff,))
+        self.db.execute("DELETE FROM deals WHERE ts<? AND fav_at IS NULL", (cutoff,))
         self.db.commit()
