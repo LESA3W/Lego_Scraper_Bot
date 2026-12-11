@@ -68,6 +68,10 @@ CREATE TABLE IF NOT EXISTS blocked_sellers (
     platform TEXT NOT NULL,
     ts REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS deal_market (
     deal_id INTEGER PRIMARY KEY,
     payload TEXT NOT NULL
@@ -132,6 +136,25 @@ class Store:
                             (cur.lastrowid, json.dumps(market, ensure_ascii=False)))
         self.db.commit()
         return cur.lastrowid
+
+    def get_deal(self, deal_id: int) -> dict | None:
+        row = self.db.execute("SELECT payload FROM deals WHERE id=?", (deal_id,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def get_state(self, key: str) -> str | None:
+        row = self.db.execute("SELECT value FROM state WHERE key=?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def set_state(self, key: str, value: str | None) -> None:
+        if value is None:
+            self.db.execute("DELETE FROM state WHERE key=?", (key,))
+        else:
+            self.db.execute("INSERT OR REPLACE INTO state VALUES (?, ?)", (key, value))
+        self.db.commit()
+
+    @property
+    def paused(self) -> bool:
+        return self.get_state("paused") is not None
 
     def deal_market(self, deal_id: int) -> dict | None:
         row = self.db.execute("SELECT payload FROM deal_market WHERE deal_id=?",

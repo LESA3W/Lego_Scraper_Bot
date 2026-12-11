@@ -73,6 +73,12 @@ class PlatformRunner:
             self.log.info("First run: the first cycle only records current listings "
                           "(no alerts for listings that were already online)")
         while not stop.is_set():
+            if self.store.paused:  # paused from the site: the web page stays up
+                if self.on_progress:
+                    self.on_progress()
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(stop.wait(), timeout=5)
+                continue
             cycle += 1
             try:
                 # A cycle that never ends (a connection hung forever) is cut short here.

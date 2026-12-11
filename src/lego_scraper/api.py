@@ -32,6 +32,8 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+import httpx
+
 from lego_scraper import __version__
 from lego_scraper.analyzer import Analyzer
 from lego_scraper.catalog import LegoCatalog
@@ -39,7 +41,10 @@ from lego_scraper.config import AppConfig, ConfigError, save_config
 from lego_scraper.deal import estimate_negotiation, estimate_profit, listing_age_days
 from lego_scraper.filters import BANNED_IN_TITLE, BANNED_PHRASES
 from lego_scraper.models import Listing, Verdict
+from lego_scraper.refresh import USER_AGENT
+from lego_scraper.sell import sale_info
 from lego_scraper.serialize import to_json, verdict_json
+from lego_scraper.shop import ShopPrices
 from lego_scraper.sources import RateLimited, SourceError
 from lego_scraper.sources.vinted import VintedSource
 from lego_scraper.store import Store
@@ -56,6 +61,9 @@ class HttpError(Exception):
         super().__init__(message)
         self.status = status
         self.headers = headers or {}
+
+
+PHOTO_PREFIX = "https://www.avenuedelabrique.com/img/produits/"
 
 
 class Binary(bytes):
@@ -82,6 +90,7 @@ class Api:
         self.store = store
         self.on_config_saved = on_config_saved  # e.g. restart the bot with the new settings
         self.leboncoin = leboncoin  # its browser, to solve a CAPTCHA from the site
+        self.shop = ShopPrices(store)
 
     async def handle_post_async(self, path: str, body: Any) -> Any:
         if [p for p in path.split("/") if p] == ["api", "captcha", "input"]:
@@ -117,6 +126,21 @@ class Api:
             hidden = self.store.block_seller(url, str(body.get("name") or "")[:80],
                                              str(body.get("platform") or "")[:20])
             return {"ok": True, "hidden": hidden}
+        if parts[:2] == ["api", "bot"] and len(parts) == 3:
+            if parts[2] == "pause":
+                self.store.set_state("paused", str(time.time()))
+                log.info("Scanning paused from the site")
+                return {"ok": True, "paused": True}
+            if parts[2] == "resume":
+                self.store.set_state("paused", None)
+                log.info("Scanning resumed from the site")
+                return {"ok": True, "paused": False}
+            if parts[2] == "restart":
+                if self.on_config_saved is None:
+                    raise HttpError(503, "this server cannot restart itself")
+                log.info("Restart asked from the site")
+                asyncio.get_running_loop().call_later(0.5, self.on_config_saved)
+                return {"ok": True, "restarting": True}
         if parts == ["api", "config"]:
             if not isinstance(body, dict) or not isinstance(body.get("config"), dict):
                 raise HttpError(400, "expected {\"config\": {...}}")
@@ -150,6 +174,28 @@ class Api:
             return Html(DEALS_PAGE)
         if parts == ["reglages"]:
             return Html(SETTINGS_PAGE)
+        if len(parts) == 4 and parts[:2] == ["api", "deals"] and parts[3] == "sell":
+            if not parts[2].isdigit():
+                raise HttpError(400, "deal id must be numeric")
+            deal = self.store.get_deal(int(parts[2]))
+            if deal is None:
+                raise HttpError(404, "no such deal")
+            lego_set = deal.get("set") or {}
+            known = self.analyzer.catalog.get(lego_set["id"]) if lego_set.get("id") else None
+            link = (known.link if known else None) or lego_set.get("link")
+            page = await self.shop.details(lego_set["id"], link) if lego_set.get("id") else None
+            return sale_info(deal, page)
+        if parts == ["api", "photo"]:
+            url = arg("u") or ""
+            if not url.startswith(PHOTO_PREFIX) or ".." in url:
+                raise HttpError(400, "only Avenue de la Brique product photos")
+            try:
+                async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
+                    resp = await client.get(url, headers={"User-Agent": USER_AGENT})
+                resp.raise_for_status()
+            except httpx.HTTPError as e:
+                raise HttpError(502, f"photo not loaded: {e}") from None
+            return Jpeg(resp.content)
         if parts == ["api", "sellers", "blocked"]:
             return {"sellers": self.store.blocked_sellers()}
         if parts == ["api", "config"]:
@@ -183,7 +229,8 @@ class Api:
                 raise HttpError(404, "LeBonCoin is not running")
             return Jpeg(await self.leboncoin.screenshot())
         if parts == ["health"]:
-            return {"ok": True, "version": __version__, "started": STARTED}
+            return {"ok": True, "version": __version__, "started": STARTED,
+                    "paused": self.store.paused}
         if parts[0] != "vinted":
             raise HttpError(404, "unknown endpoint, see /api")
         if self.source is None:

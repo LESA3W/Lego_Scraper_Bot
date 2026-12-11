@@ -16,6 +16,10 @@ _ICONS = {
     "bell-off": '<path d="M10.3 21a2 2 0 0 0 3.4 0"/><path d="M17 17H4a1 1 0 0 1-.7-1.7C4.6 14 6 12.5 6 8a6 6 0 0 1 .3-1.7"/><path d="m2 2 20 20"/><path d="M8.7 3A6 6 0 0 1 18 8c0 2.7.8 4.7 1.7 6"/>',
     "external": '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
     "box": '<path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+    "pause": '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+    "play": '<path d="M6 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L7.5 3.64A1 1 0 0 0 6 4.5Z"/>',
+    "copy": '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h11"/>',
+    "download": '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
     "ban": '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
     "lego-head": '<rect x="8" y="2" width="8" height="3" rx="1"/><rect x="4" y="5" width="16" height="13" rx="3.5"/><rect x="7" y="18" width="10" height="3.5" rx="1"/><circle cx="9.5" cy="10.5" r=".9" fill="currentColor" stroke="none"/><circle cx="14.5" cy="10.5" r=".9" fill="currentColor" stroke="none"/><path d="M9.2 13.6c1.6 1.3 4 1.3 5.6 0"/>',
     "user": '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
@@ -103,6 +107,25 @@ header { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, v
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); position: relative; }
 .dot.on::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--green); opacity: 0; animation: ping 2.4s var(--ease-out) infinite; }
 .dot.off { background: var(--red); }
+.dot.pause { background: var(--amber); }
+.botctl { position: relative; }
+button.live { cursor: pointer; font: inherit; font-size: 13px; transition: background-color 150ms ease, transform 160ms var(--ease-out); }
+button.live:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { button.live:hover { background: var(--paper-2); } }
+button.live svg.i { width: 14px; height: 14px; transform: rotate(90deg); transition: transform 200ms var(--ease-out); }
+button.live[aria-expanded="true"] svg.i { transform: rotate(-90deg); }
+.botmenu { position: absolute; top: calc(100% + 8px); left: 0; z-index: 70; width: 270px; padding: 6px; border-radius: 14px;
+  background: var(--card); border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(20,18,16,.22);
+  transform-origin: top left; animation: menu-in 150ms var(--ease-out); }
+@keyframes menu-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
+.botmenu button { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: transparent; cursor: pointer;
+  padding: 10px 12px; border-radius: 10px; font: 600 15px/1.2 var(--body); color: var(--ink); text-align: left; }
+.botmenu button:hover, .botmenu button:focus-visible { background: var(--paper-2); outline: none; }
+.botmenu button[hidden] { display: none; }
+.botmenu svg.i { width: 18px; height: 18px; flex: none; }
+.botmenu small { display: block; color: var(--muted); font-weight: 500; font-size: 12.5px; margin-top: 2px; }
+.botmenu [data-bot="pause"] svg.i { color: var(--amber); }
+.botmenu [data-bot="resume"] svg.i { color: var(--green); }
 @keyframes ping { 0% { transform: scale(.5); opacity: .7; } 100% { transform: scale(1.4); opacity: 0; } }
 .spacer { flex: 1; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -135,10 +158,66 @@ def _header(current: str) -> str:
     on = ' aria-current="page"' if current == "settings" else ""
     return f"""<header><div class="bar">
   <a class="logo" href="/" aria-label="Lego Scraper, les affaires"><span class="mark" aria-hidden="true"></span>Lego <em>Scraper</em></a>
-  <div class="live" role="status"><span class="dot on" id="dot"></span><span id="status">En direct</span></div>
+  <div class="botctl"><button class="live" id="live" type="button" aria-haspopup="menu" aria-expanded="false" title="Mettre en pause ou redémarrer le bot"><span class="dot on" id="dot"></span><span id="status" role="status">En direct</span>{_icon("chev")}</button>
+  <div class="botmenu" id="botmenu" role="menu" hidden>
+    <button type="button" role="menuitem" data-bot="pause">{_icon("pause")}<span>Mettre en pause<small>Le scan s'arrête, le site reste en ligne</small></span></button>
+    <button type="button" role="menuitem" data-bot="resume">{_icon("play")}<span>Relancer le scan<small>Reprend là où il s'était arrêté</small></span></button>
+    <button type="button" role="menuitem" data-bot="restart">{_icon("refresh")}<span>Redémarrer le bot<small>Environ 30 secondes</small></span></button>
+  </div></div>
   <div class="spacer"></div>
   <a class="iconbtn" href="/reglages" title="Réglages" aria-label="Réglages"{on}>{_icon("gear")}</a>
 </div></header>"""
+
+
+_BOT_SCRIPT = r"""<script>
+// Bot controls in the header, shared by both pages. The page calls setLive(ok) after each poll.
+(() => {
+  const btn = document.getElementById("live"), menu = document.getElementById("botmenu");
+  const label = document.getElementById("status").textContent;
+  let busy = "";
+  window.botOk = true; window.botPaused = false;
+  window.paintBot = () => {
+    const ok = window.botOk, paused = window.botPaused;
+    document.getElementById("dot").className = "dot " + (busy || paused ? "pause" : ok ? "on" : "off");
+    document.getElementById("status").textContent = busy || (!ok ? "Bot injoignable" : paused ? "En pause" : label);
+    menu.querySelector('[data-bot="pause"]').hidden = paused;
+    menu.querySelector('[data-bot="resume"]').hidden = !paused;
+  };
+  const health = async () => { try { return await (await fetch("/health", { cache: "no-store" })).json(); } catch (e) { return null; } };
+  const refresh = async () => { const h = await health(); if (h) { window.botPaused = !!h.paused; } window.botOk = !!h; window.paintBot(); return h; };
+  const close = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+  btn.addEventListener("click", () => {
+    const open = menu.hidden;
+    menu.hidden = !open; btn.setAttribute("aria-expanded", String(open));
+    if (open) { refresh(); menu.querySelector("button:not([hidden])")?.focus(); }
+  });
+  document.addEventListener("pointerdown", e => { if (!menu.hidden && !e.target.closest(".botctl")) close(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !menu.hidden) { close(); btn.focus(); } });
+  const post = what => fetch(`/api/bot/${what}`, { method: "POST", headers: { "X-Lego": "1", "Content-Type": "application/json" }, body: "{}" });
+  menu.addEventListener("click", async e => {
+    const b = e.target.closest("[data-bot]"); if (!b) return;
+    close();
+    const what = b.dataset.bot;
+    if (what === "restart") {
+      const before = (await health())?.started;
+      busy = "Redémarrage..."; window.paintBot();
+      try { if (!(await post("restart")).ok) throw 0; } catch (err) { busy = ""; await refresh(); return; }
+      for (let i = 0; i < 60; i++) {
+        await new Promise(r => setTimeout(r, 2000));
+        const h = await health();
+        if (h && h.started !== before) break;
+      }
+      busy = ""; await refresh();
+      return;
+    }
+    try { if (!(await post(what)).ok) throw 0; window.botPaused = what === "pause"; window.botOk = true; }
+    catch (err) { window.botOk = false; }
+    window.paintBot();
+  });
+  refresh(); setInterval(refresh, 15000);
+})();
+</script>
+"""
 
 
 DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
@@ -282,6 +361,35 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 .go-link:active { transform: scale(.96); }
 .go-link svg.i { width: 13px; height: 13px; }
 .cmp .s { color: var(--muted); font-size: 12px; }
+.sell-box { width: min(760px, 100%); }
+.sell-body { padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 16px; }
+.photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ph { display: flex; flex-direction: column; gap: 6px; }
+.ph .frame { aspect-ratio: 1; border-radius: 12px; background: #fff; border: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; }
+.ph img { width: 100%; height: 100%; object-fit: contain; }
+.ph .cap { font: 700 13px/1.2 var(--body); }
+.ph .cap small { color: var(--muted); font-weight: 600; margin-right: 4px; }
+.fld { display: flex; flex-direction: column; gap: 6px; }
+.fld .lab { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 700 14px/1 var(--body); }
+.fld input[type=text], .fld textarea { width: 100%; font: 500 15px/1.45 var(--body); color: var(--ink); background: var(--paper);
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.fld textarea { min-height: 300px; resize: vertical; }
+.fld input:focus, .fld textarea:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+.copy { display: inline-flex; align-items: center; gap: 5px; border: 0; cursor: pointer; background: var(--chip); color: var(--ink);
+  font: 700 13px/1 var(--body); padding: 8px 11px; border-radius: 8px; transition: background-color 150ms ease, transform 160ms var(--ease-out); }
+.copy:active { transform: scale(.96); }
+.copy svg.i { width: 14px; height: 14px; }
+.copy.done { background: var(--green-soft); color: var(--green); }
+.retired { display: flex; align-items: center; gap: 10px; font: 600 15px/1.3 var(--body); cursor: pointer; }
+.retired input { width: 20px; height: 20px; accent-color: var(--ink); }
+.retired small { display: block; color: var(--muted); font-weight: 500; font-size: 12.5px; }
+.go-lbc { display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border-radius: 12px; background: #ec5a13;
+  color: #fff; font: 800 16px/1 var(--body); text-decoration: none; transition: filter 150ms ease, transform 160ms var(--ease-out); }
+.go-lbc:hover { filter: brightness(.95); }
+.go-lbc:active { transform: scale(.98); }
+.go-lbc svg.i { width: 18px; height: 18px; }
+.tip { margin: 0; color: var(--muted); font-size: 13.5px; }
+@media (max-width: 560px) { .photos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .ph .cap { font-size: 12px; } }
 .cmp .pr { font: 800 17px/1 var(--display); font-variant-numeric: tabular-nums; }
 .cmp.out { opacity: .5; }
 .cmp.out .pr { text-decoration: line-through; }
@@ -311,6 +419,12 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 .meta span { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .meta svg.i { width: 13px; height: 13px; }
 .meta .warn { color: var(--amber); font-weight: 700; }
+.resell { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; cursor: pointer;
+  font: 700 13px/1 var(--body); color: var(--ink); padding: 4px 6px; margin-right: -6px; border-radius: 8px;
+  transition: background-color 150ms ease, transform 160ms var(--ease-out); }
+.resell:hover { background: var(--paper-2); }
+.resell:active { transform: scale(.96); }
+.resell svg.i { width: 14px; height: 14px; }
 .empty { text-align: center; color: var(--muted); padding: 80px 20px; }
 .empty b { display: block; color: var(--ink); font: 800 22px/1.2 var(--display); margin-bottom: 6px; }
 .empty button { margin-top: 14px; }
@@ -345,7 +459,7 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 </style>
 </head>
 <body>
-""" + _header("deals") + r"""
+""" + _header("deals") + _BOT_SCRIPT + r"""
 <main>
   <button class="captcha-banner" id="captcha-banner" type="button" hidden>
     <img src="" alt="" id="captcha-logo"><span><b>LeBonCoin attend un CAPTCHA</b>Les recherches LeBonCoin sont en pause. Touche ici pour le faire.</span>""" + _icon("chev") + r"""
@@ -364,6 +478,10 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
   <div class="head-wrap"><header><h3 id="sheet-title"></h3><div class="sum" id="sheet-sum"></div><p class="note" id="sheet-note"></p></header>
   <button class="x" type="button" id="sheet-x" aria-label="Fermer">""" + _icon("x") + r"""</button></div>
   <div class="list" id="sheet-list"></div></div></div>
+<div class="sheet" id="sell-sheet" aria-hidden="true"><div class="box sell-box" role="dialog" aria-modal="true" aria-labelledby="sell-title">
+  <div class="head-wrap"><header><h3 id="sell-title">Revendre</h3><div class="sum" id="sell-sum"></div><p class="note" id="sell-note"></p></header>
+  <button class="x" type="button" id="sell-x" aria-label="Fermer">""" + _icon("x") + r"""</button></div>
+  <div class="list sell-body" id="sell-body"></div></div></div>
 <div class="sheet" id="captcha-sheet" aria-hidden="true"><div class="box captcha-box" role="dialog" aria-modal="true" aria-labelledby="captcha-title">
   <div class="head-wrap"><header><h3 id="captcha-title">CAPTCHA LeBonCoin</h3>
   <p class="note" id="captcha-note">Fais le CAPTCHA directement sur l'image : glisse ou touche comme dans un vrai navigateur. Tes gestes sont rejoués tels quels dans le navigateur du bot.</p></header>
@@ -450,7 +568,7 @@ function cardHtml(d) {
         ${linkBtn(set.link, `${ic("lego-head")}Set`, "adlb", 'title="Voir le set sur Avenue de la Brique"')}
         ${linkBtn(l.seller_url, `${ic("user")}Vendeur`, "seller", 'title="Clic droit : bloquer ce vendeur"')}
       </div>
-      <div class="meta">${meta.join("")}</div>
+      <div class="meta">${meta.join("")}<button class="resell" type="button" data-act="sell">${ic("tag")}Revendre</button></div>
     </div>`;
 }
 
@@ -646,6 +764,7 @@ grid.addEventListener("click", e => {
   const d = state.deals.find(x => x.id === Number(el.closest(".card").dataset.id));
   if (!d) return;
   if (el.dataset.act === "market") { openMarket(d, el); return; }
+  if (el.dataset.act === "sell") { openSell(d, el); return; }
   if (el.dataset.act === "toggle-fav") {
     e.preventDefault();
     d.fav = !d.fav; render(); pendingFav.add(d.id);
@@ -700,6 +819,110 @@ async function openMarket(d, from) {
   } catch (e) {
     document.getElementById("sheet-note").textContent = "Pas de détail pour cette affaire (trouvée avant la recherche du marché).";
   }
+}
+
+// ---- Put a bought set back on sale -----------------------------------------------------
+const sellSheet = document.getElementById("sell-sheet");
+let sellReturn = null;
+const frNum = n => Number(n).toLocaleString("fr-FR", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+const FANS = { "Star Wars": "Star Wars", "Harry Potter": "Harry Potter", "Ninjago": "Ninjago", "Technic": "LEGO Technic" };
+
+function sellText(s, retired) {
+  const name = s.name_fr ? `« ${s.name_fr} »${s.name_en && s.name_en.toLowerCase() !== s.name_fr.toLowerCase() ? ` (${s.name_en})` : ""}` : `« ${s.name_en || "Set"} »`;
+  const lines = [`Bonjour, je vends ce LEGO ${s.theme ? s.theme + " " : ""}${s.set_id} ${name}`,
+    "Neuf, boîte scellée, jamais ouverte. Non fumeur.", ""];
+  if (retired) lines.push("Set retiré de chez LEGO");
+  if (s.best_total) lines.push(`Prix neuf le plus bas disponible aujourd'hui en magasin : ${frNum(s.best_total)}€ livraison comprise.`);
+  if (retired || s.best_total) lines.push("");
+  if (s.pieces) lines.push(`- ${s.pieces} pièces`);
+  if (s.released) lines.push(`- Sorti en ${s.released}`);
+  if (s.minifigs) lines.push(`- ${s.minifigs} minifigurine${s.minifigs > 1 ? "s" : ""}`);
+  if (s.pieces || s.released || s.minifigs) lines.push("");
+  lines.push(`Parfait pour les fans de ${FANS[s.theme] || "LEGO"}, les collectionneurs ou comme cadeau à offrir.`,
+    "Envoi soigné et bien protégé, ou remise en main propre possible.",
+    "Paiement sécurisé LeBonCoin uniquement.");
+  return lines.join("\n");
+}
+
+async function copyText(text, btn) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {  // the site is plain http on the tailnet: no Clipboard API, use the old way
+    const t = document.createElement("textarea");
+    t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.append(t); t.select(); document.execCommand("copy"); t.remove();
+  }
+  btn.classList.add("done"); btn.lastChild.textContent = "Copié";
+  setTimeout(() => { btn.classList.remove("done"); btn.lastChild.textContent = "Copier"; }, 1600);
+}
+
+async function downloadPhoto(url, name) {
+  const r = await fetch(`/api/photo?u=${encodeURIComponent(url)}`);
+  if (!r.ok) throw new Error(r.status);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await r.blob()); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function closeSell() { sellSheet.classList.remove("open"); sellSheet.setAttribute("aria-hidden", "true"); sellReturn?.focus?.(); }
+sellSheet.addEventListener("click", e => { if (e.target === sellSheet) closeSell(); });
+document.getElementById("sell-x").onclick = closeSell;
+document.addEventListener("keydown", e => { if (e.key === "Escape" && sellSheet.classList.contains("open")) closeSell(); });
+
+async function openSell(d, from) {
+  sellReturn = from;
+  const set = d.set || {};
+  document.getElementById("sell-title").textContent = `Revendre · ${set.id || ""} ${set.name || ""}`;
+  document.getElementById("sell-sum").innerHTML = "";
+  document.getElementById("sell-note").textContent = "Lecture du prix boutique du jour...";
+  const body = document.getElementById("sell-body");
+  body.innerHTML = "";
+  sellSheet.classList.add("open"); sellSheet.setAttribute("aria-hidden", "false");
+  document.getElementById("sell-x").focus();
+  let s;
+  try {
+    const r = await fetch(`/api/deals/${d.id}/sell`, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    s = await r.json();
+  } catch (e) { document.getElementById("sell-note").textContent = "Le bot ne répond pas, réessaie dans un instant."; return; }
+  const kpi = (v, t, main) => v ? `<div class="kpi${main ? " main" : ""}"><b>${eur(v)}</b>${t}</div>` : "";
+  document.getElementById("sell-sum").innerHTML = kpi(s.ask, "prix conseillé", true) + kpi(s.floor, "ne descends pas sous")
+    + kpi(s.best_total, "boutique, livré") + kpi(s.lego_price, "prix LEGO");
+  document.getElementById("sell-note").textContent = s.market_median
+    ? `Médiane de ${s.market_samples || "plusieurs"} annonces neuves Vinted : ${eur(s.market_median)}. Le prix conseillé laisse de la place pour négocier jusqu'à elle.`
+    : "Pas de médiane Vinted pour ce set : prix conseillé tiré de la revente estimée.";
+  const likelyRetired = s.best_total && s.lego_price && s.best_total >= 1.4 * s.lego_price;
+  const photos = [["front", "Devant de la boîte"], ["built", "Set construit"], ["back", "Dos de la boîte"]];
+  const fileOf = (k, i) => `${s.set_id}-${i + 1}-${({ front: "devant", built: "construit", back: "dos" })[k]}.jpg`;
+  const title = `LEGO ${s.theme ? s.theme + " " : ""}${s.set_id} ${s.name_fr || s.name_en || ""} - Neuf scellé`.replace(/\s+/g, " ");
+  body.innerHTML = `
+    <div class="fld"><div class="lab">Photos, dans cet ordre<button class="copy" type="button" id="dl-all">${ic("download")}<span>Tout télécharger</span></button></div>
+      <div class="photos">${photos.map(([k, label], i) => `<div class="ph"><div class="frame">${s.photos[k] ? `<img src="/api/photo?u=${encodeURIComponent(s.photos[k])}" alt="${label}" loading="lazy">` : ic("box")}</div>
+        <div class="cap"><small>${i + 1}</small>${label}</div></div>`).join("")}</div>
+      <p class="tip">Ajoute ensuite 1 ou 2 photos de <b>ta</b> boîte, avec les scellés en gros plan : c'est ce qui rassure l'acheteur.</p></div>
+    <div class="fld"><div class="lab"><label for="sell-t">Titre</label><button class="copy" type="button" data-copy="sell-t">${ic("copy")}<span>Copier</span></button></div>
+      <input type="text" id="sell-t" value="${esc(title)}"></div>
+    <div class="fld"><div class="lab"><label for="sell-p">Prix</label><button class="copy" type="button" data-copy="sell-p">${ic("copy")}<span>Copier</span></button></div>
+      <input type="text" id="sell-p" inputmode="numeric" value="${s.ask || ""}"></div>
+    <label class="retired"><input type="checkbox" id="sell-r" ${likelyRetired ? "checked" : ""}><span>Set retiré de chez LEGO<small>${likelyRetired ? "Coché car la boutique la moins chère est bien au-dessus du prix LEGO. Vérifie avant de publier." : "À cocher seulement si tu l'as vérifié."}</small></span></label>
+    <div class="fld"><div class="lab"><label for="sell-d">Description</label><button class="copy" type="button" data-copy="sell-d">${ic("copy")}<span>Copier</span></button></div>
+      <textarea id="sell-d"></textarea></div>
+    <a class="go-lbc" href="https://www.leboncoin.fr/deposer-une-annonce" target="_blank" rel="noopener noreferrer">${ic("external")}Déposer l'annonce sur LeBonCoin</a>`;
+  const desc = document.getElementById("sell-d"), retired = document.getElementById("sell-r");
+  let edited = false;
+  desc.value = sellText(s, retired.checked);
+  desc.addEventListener("input", () => { edited = true; });
+  retired.addEventListener("change", () => { if (!edited) desc.value = sellText(s, retired.checked); });
+  body.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", () => copyText(document.getElementById(b.dataset.copy).value, b)));
+  document.getElementById("dl-all").onclick = async e => {
+    const b = e.currentTarget;
+    b.disabled = true; b.lastChild.textContent = "Téléchargement...";
+    try {
+      for (const [i, [k]] of photos.entries()) if (s.photos[k]) { await downloadPhoto(s.photos[k], fileOf(k, i)); await new Promise(r => setTimeout(r, 350)); }
+      b.classList.add("done"); b.lastChild.textContent = "Téléchargées";
+    } catch (err) { b.lastChild.textContent = "Échec, réessaie"; }
+    b.disabled = false;
+  };
 }
 sheet.addEventListener("click", e => { if (e.target === sheet) closeSheet(); });
 document.getElementById("sheet-x").onclick = closeSheet;
@@ -872,10 +1095,7 @@ async function poll() {
   } catch (e) { setLive(false); }
 }
 
-function setLive(ok) {
-  document.getElementById("dot").className = "dot " + (ok ? "on" : "off");
-  document.getElementById("status").textContent = ok ? "En direct" : "Bot injoignable";
-}
+function setLive(ok) { window.botOk = ok; window.paintBot?.(); }
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) { state.unseenTab = 0; document.title = "Lego Scraper"; poll(); }
@@ -1014,7 +1234,7 @@ textarea { min-height: 70px; resize: vertical; }
 </style>
 </head>
 <body>
-""" + _header("settings") + r"""
+""" + _header("settings") + _BOT_SCRIPT + r"""
 <main>
   <nav class="toc" id="toc" aria-label="Sections"></nav>
   <div>
@@ -1258,10 +1478,7 @@ document.getElementById("toc").addEventListener("click", e => {
 form.addEventListener("input", e => { if (e.target.type !== "search") refreshDirty(); });
 form.addEventListener("change", refreshDirty);
 
-function setLive(ok) {
-  document.getElementById("dot").className = "dot " + (ok ? "on" : "off");
-  document.getElementById("status").textContent = ok ? "En ligne" : "Bot injoignable";
-}
+function setLive(ok) { window.botOk = ok; window.paintBot?.(); }
 function setState(s) { save.dataset.state = s; save.disabled = s === "saving"; }
 
 let canRestart = true;

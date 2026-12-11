@@ -228,3 +228,17 @@ async def test_block_and_unblock_seller(api, store):
     with pytest.raises(HttpError) as e:
         a.handle_post("/api/sellers/block", {"url": "javascript:alert(1)"})
     assert e.value.status == 400
+
+
+def test_pause_resume_from_the_site(api, store):
+    a = api([])
+    assert a.handle_post("/api/bot/pause", {})["paused"] and store.paused
+    assert not a.handle_post("/api/bot/resume", {})["paused"] and not store.paused
+
+
+async def test_photo_proxy_only_serves_product_photos(api):
+    a = api([])
+    for bad in ("https://evil.test/x.jpg", "https://www.avenuedelabrique.com/img/produits/../x"):
+        with pytest.raises(HttpError) as e:
+            await a.handle("/api/photo", {"u": [bad]})
+        assert e.value.status == 400
