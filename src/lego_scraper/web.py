@@ -16,6 +16,7 @@ _ICONS = {
     "bell-off": '<path d="M10.3 21a2 2 0 0 0 3.4 0"/><path d="M17 17H4a1 1 0 0 1-.7-1.7C4.6 14 6 12.5 6 8a6 6 0 0 1 .3-1.7"/><path d="m2 2 20 20"/><path d="M8.7 3A6 6 0 0 1 18 8c0 2.7.8 4.7 1.7 6"/>',
     "external": '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
     "box": '<path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+    "lego-head": '<rect x="8" y="2" width="8" height="3" rx="1"/><rect x="4" y="5" width="16" height="13" rx="3.5"/><rect x="7" y="18" width="10" height="3.5" rx="1"/><circle cx="9.5" cy="10.5" r=".9" fill="currentColor" stroke="none"/><circle cx="14.5" cy="10.5" r=".9" fill="currentColor" stroke="none"/><path d="M9.2 13.6c1.6 1.3 4 1.3 5.6 0"/>',
     "user": '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
     "eye": '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     "eye-off": '<path d="M17.9 17.9A10.4 10.4 0 0 1 12 19c-6.5 0-10-7-10-7a18 18 0 0 1 4.1-5.1M9.9 5.2A9.6 9.6 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M2 2l20 20"/>',
@@ -184,12 +185,14 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
   max-width: 0; opacity: 0; padding-left: 0; transition: max-width 260ms var(--ease-out), opacity 180ms ease, padding-left 260ms var(--ease-out); }
 .seen-tag svg.i { width: 14px; height: 14px; }
 .card.is-seen .seen-tag { max-width: 90px; opacity: 1; padding-left: 12px; }
-.fav { width: 36px; height: 36px; border: 0; cursor: pointer; border-radius: 50%; display: grid; place-items: center; color: #fff; background: transparent;
+.fav { position: absolute; bottom: 10px; right: 10px; width: 38px; height: 38px; border: 0; cursor: pointer; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; background: rgba(20,18,16,.62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 2px 8px rgba(0,0,0,.25);
   transition: background-color 150ms ease, transform 160ms var(--ease-out), color 150ms ease; }
-.fav:hover { background: rgba(255,255,255,.14); }
+@media (hover: hover) and (pointer: fine) { .fav:hover { background: rgba(20,18,16,.78); } }
 .fav:active { transform: scale(.9); }
 .fav svg.i { width: 18px; height: 18px; transition: transform 220ms var(--ease-out); }
-.card.is-fav .fav { color: var(--yellow); }
+.card.is-fav .fav { color: var(--yellow); background: rgba(20,18,16,.78); }
 .card.is-fav .fav svg.i { fill: var(--yellow); transform: scale(1.08); }
 .hide { width: 36px; height: 36px; border: 0; cursor: pointer; border-radius: 50%; display: grid; place-items: center; color: #fff; background: transparent;
   transition: background-color 150ms ease, transform 160ms var(--ease-out); }
@@ -289,6 +292,8 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 .btn:active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) { .btn:hover { background: color-mix(in srgb, var(--chip) 80%, var(--ink)); } }
 .btn.main { background: var(--ink); color: var(--paper); }
+.btn.adlb { background: #f16d26; color: #fff; }
+@media (hover: hover) and (pointer: fine) { .btn.adlb:hover { background: #d85a16; } }
 @media (hover: hover) and (pointer: fine) { .btn.main:hover { background: color-mix(in srgb, var(--ink) 85%, var(--red)); } }
 .card.is-seen .btn.main { background: var(--seen); color: #fff; }
 .btn[aria-disabled="true"] { opacity: .38; pointer-events: none; }
@@ -418,7 +423,8 @@ function cardHtml(d) {
       ${d.sealed ? `<span class="sealed">Scellé</span>` : ""}
       ${d.free ? `<span class="off free">Gratuit</span>` : d.discount_pct != null ? `<span class="off">−${Math.round(d.discount_pct)} %</span>` : ""}
       ${src}
-      <div class="ctl"><span class="seen-tag">${ic("eye")}Déjà vu</span><button class="fav" type="button" data-act="toggle-fav">${ic("star")}</button><button class="hide" type="button" data-act="toggle-hide"></button></div>
+      <button class="fav" type="button" data-act="toggle-fav">${ic("star")}</button>
+      <div class="ctl"><span class="seen-tag">${ic("eye")}Déjà vu</span><button class="hide" type="button" data-act="toggle-hide"></button></div>
     </div>
     <div class="body">
       <div class="set">${set.theme && set.theme !== "Star Wars" ? `<span class="theme">${esc(set.theme)}</span>` : ""}<b>${esc(set.id || "")}</b>${set.id ? " · " : ""}${esc(set.name || "Set")}</div>
@@ -431,7 +437,7 @@ function cardHtml(d) {
       ${profit}
       <div class="actions">
         ${linkBtn(l.url, `${ic("external")}Annonce`, "main", 'data-act="seen"')}
-        ${linkBtn(set.link, `${ic("box")}Set`)}
+        ${linkBtn(set.link, `${ic("lego-head")}Set`, "adlb", 'title="Voir le set sur Avenue de la Brique"')}
         ${linkBtn(l.seller_url, `${ic("user")}Vendeur`)}
       </div>
       <div class="meta">${meta.join("")}</div>
