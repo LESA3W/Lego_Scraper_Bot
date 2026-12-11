@@ -130,3 +130,24 @@ async def test_deal_shown_gets_live_shop_prices(analyzer, store, config):
     assert deal["shop"]["best_total"] == 80.0 and deal["shop"]["lego_price"] == 99.99
     assert deal["reference_price"] == 80.0 and deal["discount_pct"] == 75
     assert FakeShop.calls == 1
+
+
+async def test_blocked_seller_is_never_shown_nor_loaded(analyzer, store, config):
+    source = FakeSource([])
+    r, _ = runner(analyzer, store, config, source, warmup=False)
+    store.block_seller("https://www.vinted.fr/member/1", "arnaqueur", "vinted")
+    source.listings.append(make_listing(id="a", price=20.0,
+                                        seller_url="https://www.vinted.fr/member/1"))
+    report = await r.run_cycle(1)
+    assert shown(store) == [] and source.enrich_calls == 0
+    assert report.reasons == {"blocked_seller": 1}
+
+
+def test_blocking_hides_their_deals_and_unblock_lists_back(store):
+    store.record_deal("vinted", "x", {"listing": {"seller_url": "https://v/member/2"}})
+    store.record_deal("vinted", "y", {"listing": {"seller_url": "https://v/member/3"}})
+    assert store.block_seller("https://v/member/2", "bob", "vinted") == 1
+    hidden = {d["listing"]["seller_url"]: d["hidden"] for d in store.recent_deals()}
+    assert hidden == {"https://v/member/2": True, "https://v/member/3": False}
+    assert [b["name"] for b in store.blocked_sellers()] == ["bob"]
+    assert store.unblock_seller("https://v/member/2") and store.blocked_sellers() == []

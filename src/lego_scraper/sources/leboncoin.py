@@ -65,6 +65,8 @@ def parse_search_ad(ad: dict) -> Listing | None:
         condition=parse_condition(ad.get("attributes") or []),
         image=urls[0] if urls else "",
         seller_name=owner.get("name") or "",
+        seller_url=(f"{BASE_URL}/profile/{owner.get('user_id') or owner.get('store_id')}/offers"
+                    if owner.get("user_id") or owner.get("store_id") else ""),
         seller_is_pro=owner.get("type") == "pro",
         location=", ".join(x for x in (location.get("city"), location.get("zipcode")) if x),
         listed_at=parse_date(ad.get("first_publication_date") or ad.get("index_date")),

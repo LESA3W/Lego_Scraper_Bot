@@ -62,6 +62,12 @@ CREATE TABLE IF NOT EXISTS shop (
     ts REAL NOT NULL,
     payload TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS blocked_sellers (
+    url TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    ts REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS deal_market (
     deal_id INTEGER PRIMARY KEY,
     payload TEXT NOT NULL
@@ -265,6 +271,32 @@ class Store:
         self.db.execute("INSERT OR REPLACE INTO shop VALUES (?, ?, ?)",
                         (set_id, time.time(), json.dumps(payload, ensure_ascii=False)))
         self.db.commit()
+
+    def block_seller(self, url: str, name: str = "", platform: str = "") -> int:
+        """Never show this seller again. Hides their deals already on the site; returns how many."""
+        now = time.time()
+        self.db.execute("INSERT OR REPLACE INTO blocked_sellers VALUES (?, ?, ?, ?)",
+                        (url, name, platform, now))
+        cur = self.db.execute(
+            "UPDATE deals SET hidden_at=? WHERE hidden_at IS NULL "
+            "AND json_extract(payload, '$.listing.seller_url')=?", (now, url))
+        self.db.commit()
+        return cur.rowcount
+
+    def unblock_seller(self, url: str) -> bool:
+        cur = self.db.execute("DELETE FROM blocked_sellers WHERE url=?", (url,))
+        self.db.commit()
+        return cur.rowcount > 0
+
+    def is_blocked(self, url: str) -> bool:
+        if not url:
+            return False
+        return self.db.execute("SELECT 1 FROM blocked_sellers WHERE url=?",
+                               (url,)).fetchone() is not None
+
+    def blocked_sellers(self) -> list[dict]:
+        return [{"url": u, "name": n, "platform": p, "ts": t} for u, n, p, t in self.db.execute(
+            "SELECT url, name, platform, ts FROM blocked_sellers ORDER BY ts DESC")]
 
     def record_event(self, platform: str, kind: str, reason: str | None = None) -> None:
         self.db.execute(

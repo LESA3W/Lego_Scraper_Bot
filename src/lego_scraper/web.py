@@ -16,6 +16,7 @@ _ICONS = {
     "bell-off": '<path d="M10.3 21a2 2 0 0 0 3.4 0"/><path d="M17 17H4a1 1 0 0 1-.7-1.7C4.6 14 6 12.5 6 8a6 6 0 0 1 .3-1.7"/><path d="m2 2 20 20"/><path d="M8.7 3A6 6 0 0 1 18 8c0 2.7.8 4.7 1.7 6"/>',
     "external": '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
     "box": '<path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+    "ban": '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
     "lego-head": '<rect x="8" y="2" width="8" height="3" rx="1"/><rect x="4" y="5" width="16" height="13" rx="3.5"/><rect x="7" y="18" width="10" height="3.5" rx="1"/><circle cx="9.5" cy="10.5" r=".9" fill="currentColor" stroke="none"/><circle cx="14.5" cy="10.5" r=".9" fill="currentColor" stroke="none"/><path d="M9.2 13.6c1.6 1.3 4 1.3 5.6 0"/>',
     "user": '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
     "eye": '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -293,6 +294,15 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 @media (hover: hover) and (pointer: fine) { .btn:hover { background: color-mix(in srgb, var(--chip) 80%, var(--ink)); } }
 .btn.main { background: var(--ink); color: var(--paper); }
 .btn.adlb { background: #f16d26; color: #fff; }
+.ctx { position: fixed; z-index: 60; min-width: 220px; max-width: 300px; padding: 6px; border-radius: 12px; background: var(--card);
+  border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(20,18,16,.22); transform-origin: top left;
+  animation: ctx-in 140ms var(--ease-out); }
+@keyframes ctx-in { from { opacity: 0; transform: scale(.96); } }
+.ctx button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; cursor: pointer;
+  padding: 10px 12px; border-radius: 8px; font: 600 14px/1.2 var(--body); color: var(--red); text-align: left; }
+.ctx button:hover, .ctx button:focus-visible { background: var(--paper-2); outline: none; }
+.ctx button svg.i { width: 18px; height: 18px; flex: none; }
+.ctx small { display: block; color: var(--muted); font-weight: 500; font-size: 12px; margin-top: 2px; }
 @media (hover: hover) and (pointer: fine) { .btn.adlb:hover { background: #d85a16; } }
 @media (hover: hover) and (pointer: fine) { .btn.main:hover { background: color-mix(in srgb, var(--ink) 85%, var(--red)); } }
 .card.is-seen .btn.main { background: var(--seen); color: #fff; }
@@ -438,7 +448,7 @@ function cardHtml(d) {
       <div class="actions">
         ${linkBtn(l.url, `${ic("external")}Annonce`, "main", 'data-act="seen"')}
         ${linkBtn(set.link, `${ic("lego-head")}Set`, "adlb", 'title="Voir le set sur Avenue de la Brique"')}
-        ${linkBtn(l.seller_url, `${ic("user")}Vendeur`)}
+        ${linkBtn(l.seller_url, `${ic("user")}Vendeur`, "seller", 'title="Clic droit : bloquer ce vendeur"')}
       </div>
       <div class="meta">${meta.join("")}</div>
     </div>`;
@@ -579,6 +589,53 @@ async function send(id, what) {
     const r = await fetch(`/api/deals/${id}/${what}`, { method: "POST", headers: { "X-Lego": "1", "Content-Type": "application/json" }, body: "{}" });
     if (!r.ok) throw new Error(r.status);
   } catch (e) { setLive(false); toast("Le bot ne répond pas, réessaie dans un instant."); }
+}
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "X-Lego": "1", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+let ctx = null;
+function closeCtx() { ctx?.remove(); ctx = null; }
+["scroll", "resize", "blur"].forEach(ev => addEventListener(ev, closeCtx));
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeCtx(); });
+document.addEventListener("pointerdown", e => { if (ctx && !ctx.contains(e.target)) closeCtx(); });
+
+grid.addEventListener("contextmenu", e => {
+  const btn = e.target.closest(".btn.seller");
+  if (!btn) return;
+  const d = state.deals.find(x => x.id === Number(btn.closest(".card").dataset.id));
+  const url = d?.listing?.seller_url;
+  if (!url) return;
+  e.preventDefault(); closeCtx();
+  const name = d.listing.seller_name || "ce vendeur";
+  const count = state.deals.filter(x => x.listing?.seller_url === url).length;
+  ctx = document.createElement("div");
+  ctx.className = "ctx"; ctx.setAttribute("role", "menu");
+  ctx.innerHTML = `<button type="button" role="menuitem">${ic("ban")}<span>Bloquer ${esc(name)}<small>Ses annonces ne s'afficheront plus${count > 1 ? ` (${count} ici)` : ""}</small></span></button>`;
+  document.body.append(ctx);
+  const w = ctx.offsetWidth, h = ctx.offsetHeight;
+  ctx.style.left = Math.min(e.clientX, innerWidth - w - 8) + "px";
+  ctx.style.top = Math.min(e.clientY, innerHeight - h - 8) + "px";
+  const item = ctx.querySelector("button");
+  item.focus();
+  item.onclick = () => { closeCtx(); blockSeller(d, url, name); };
+});
+
+async function blockSeller(d, url, name) {
+  const theirs = state.deals.filter(x => x.listing?.seller_url === url && !x.hidden);
+  try {
+    await post("/api/sellers/block", { url, name: d.listing.seller_name || "", platform: d.listing.platform || "" });
+  } catch (e) { setLive(false); toast("Le bot ne répond pas, réessaie dans un instant."); return; }
+  theirs.forEach(x => { x.hidden = true; });
+  render();
+  toast(`${d.listing.seller_name ? `${d.listing.seller_name} bloqué` : "Vendeur bloqué"}${theirs.length > 1 ? ` · ${theirs.length} annonces masquées` : ""}`, async () => {
+    try { await post("/api/sellers/unblock", { url }); } catch (e) { toast("Le bot ne répond pas, réessaie dans un instant."); return; }
+    theirs.forEach(x => { x.hidden = false; send(x.id, "unhide"); });
+    render();
+  });
 }
 
 function setHidden(d, hidden) { d.hidden = hidden; render(); send(d.id, hidden ? "hide" : "unhide"); }
@@ -856,6 +913,18 @@ main { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; al
 .soon { margin: 10px 0 14px; padding: 14px 16px; border-radius: 12px; background: color-mix(in srgb, var(--c) 8%, var(--paper)); color: var(--muted); font-size: 14px; }
 .soon b { display: block; color: var(--ink); margin-bottom: 4px; }
 section[hidden] { display: none; }
+.blocked { padding: 4px 0 10px; }
+.brow { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line);
+  transition: opacity 200ms ease, transform 200ms var(--ease-out); }
+.brow.gone { opacity: 0; transform: translateX(12px); }
+.brow .who { flex: 1; min-width: 0; }
+.brow .who b { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brow .who small { color: var(--muted); font-size: 13px; }
+.mini { border: 1px solid var(--line); background: var(--paper-2); color: var(--ink); border-radius: 999px; padding: 8px 14px;
+  font: 600 14px/1 var(--body); cursor: pointer; text-decoration: none; transition: transform 160ms var(--ease-out), background-color 150ms ease; }
+.mini:active { transform: scale(.96); }
+.mini[data-unblock] { color: var(--red); }
+.none-yet { color: var(--muted); padding: 12px 0; margin: 0; border-top: 1px solid var(--line); }
 section.in { animation: panel-in 240ms var(--ease-out); }
 @keyframes panel-in { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { @keyframes panel-in { from { opacity: 0; } } }
@@ -1012,6 +1081,7 @@ const SECTIONS = [
     ["filters.market.window_days", "Médiane du marché sur", "int", "En jours."],
     ["filters.market.min_samples", "Annonces minimum pour une médiane", "int"],
   ]],
+  ["bloques", "Vendeurs bloqués", "Fais un clic droit sur le bouton Vendeur d'une annonce pour bloquer quelqu'un. Ses annonces ne s'affichent plus.", []],
   ["vinted", "Vinted", "", [
     ["platforms.vinted.enabled", "Activé", "bool"],
     ["platforms.vinted.searches", "Recherches", "lines", "Une recherche par ligne. Une par série suivie : star wars, harry potter, icons, ideas, botanical, ninjago, technic."],
@@ -1040,10 +1110,10 @@ const SECTIONS = [
 const FIELDS = SECTIONS.flatMap(([, , , f]) => f);
 const SECTION_LOOK = {
   affaires: ["tag", "#13893f"], mots: ["shield", "#c8102e"], nego: ["coins", "#b7791f"],
-  vendeur: ["user", "#2f6fdb"], vinted: ["vinted", "#0b7d81"], leboncoin: ["lbc", "#ec5a13"],
+  vendeur: ["user", "#2f6fdb"], bloques: ["ban", "#c8102e"], vinted: ["vinted", "#0b7d81"], leboncoin: ["lbc", "#ec5a13"],
   ebay: ["ebay", "#0064d2"], facebook: ["fb", "#0866ff"], scan: ["refresh", "#6b5bd6"],
 };
-const GROUPS = [["Achat", ["affaires", "nego"]], ["Filtres", ["mots", "vendeur"]],
+const GROUPS = [["Achat", ["affaires", "nego"]], ["Filtres", ["mots", "vendeur", "bloques"]],
   ["Plateformes", ["vinted", "leboncoin", "ebay", "facebook"]], ["Système", ["scan"]]];
 const LOGOS = { vinted: () => VINTED, lbc: () => LBC, ebay: () => EBAY, fb: () => FB };
 const look = id => SECTION_LOOK[id] || ["tag", "#1b1813"];
@@ -1127,10 +1197,11 @@ function build() {
   const title = Object.fromEntries(SECTIONS.map(([id, t]) => [id, t]));
   document.getElementById("toc").innerHTML = GROUPS.map(([group, ids]) => `<div class="group"><div class="group-title">${group}</div>${ids.filter(id => title[id]).map(id =>
     `<button type="button" class="tab" role="tab" data-tab="${id}" style="--c:${look(id)[1]}" aria-selected="${id === current}"><span class="ico">${icoHtml(look(id)[0])}</span><span>${title[id]}</span><span class="pip" aria-hidden="true"></span></button>`).join("")}</div>`).join("");
-  form.innerHTML = SECTIONS.map(([id, title, intro, fields]) => `<section id="s-${id}" role="tabpanel" style="--c:${look(id)[1]}" ${id === current ? "" : "hidden"}><div class="sec-head"><span class="ico">${icoHtml(look(id)[0])}</span><div><h2>${title}</h2>${intro && fields.length ? `<p class="intro">${intro}</p>` : ""}</div></div>${fields.length ? "" : `<div class="soon"><b>Pas encore disponible</b>${intro}</div>`}${fields.map(([path, label, type, help, extra]) =>
+  form.innerHTML = SECTIONS.map(([id, title, intro, fields]) => `<section id="s-${id}" role="tabpanel" style="--c:${look(id)[1]}" ${id === current ? "" : "hidden"}><div class="sec-head"><span class="ico">${icoHtml(look(id)[0])}</span><div><h2>${title}</h2>${intro && (fields.length || id === "bloques") ? `<p class="intro">${intro}</p>` : ""}</div></div>${id === "bloques" ? `<div id="blocked" class="blocked"></div>` : fields.length ? "" : `<div class="soon"><b>Pas encore disponible</b>${intro}</div>`}${fields.map(([path, label, type, help, extra]) =>
     type === "words"
       ? `<div class="row wide"><div class="label">${label}</div>${input(path, type, get(config, path), extra)}</div>`
       : `<div class="row"><label for="${fid(path)}">${label}${help ? `<span class="help">${help}</span>` : ""}</label>${input(path, type, get(config, path), extra)}</div>`).join("")}</section>`).join("");
+  loadBlocked();
   const words = document.getElementById(fid("filters.ignored_banned_words"));
   wordsCount(words);
   words.addEventListener("click", e => {
@@ -1143,6 +1214,32 @@ function build() {
     words.querySelectorAll(".word").forEach(b => { b.hidden = q && !strip(b.dataset.word).includes(q); });
   });
 }
+
+const PLATFORM_NAMES = { vinted: "Vinted", leboncoin: "LeBonCoin" };
+async function loadBlocked() {
+  const box = document.getElementById("blocked");
+  if (!box) return;
+  let list = [];
+  try { list = (await (await fetch("/api/sellers/blocked", { cache: "no-store" })).json()).sellers; }
+  catch (e) { box.innerHTML = `<p class="none-yet">Impossible de charger la liste.</p>`; return; }
+  const pip = document.querySelector('.tab[data-tab="bloques"] .count');
+  box.innerHTML = list.length ? list.map(b => `<div class="brow" data-url="${esc(b.url)}">
+      <span class="who"><b>${esc(b.name || "Vendeur sans nom")}</b><small>${esc(PLATFORM_NAMES[b.platform] || b.platform || "")}${b.platform ? " · " : ""}bloqué le ${new Date(b.ts * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</small></span>
+      <a class="mini" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">Profil</a>
+      <button type="button" class="mini" data-unblock>Débloquer</button></div>`).join("")
+    : `<p class="none-yet">Aucun vendeur bloqué pour l'instant.</p>`;
+}
+form.addEventListener("click", async e => {
+  const b = e.target.closest("[data-unblock]"); if (!b) return;
+  const row = b.closest(".brow");
+  b.disabled = true;
+  try {
+    const r = await fetch("/api/sellers/unblock", { method: "POST", headers: { "X-Lego": "1", "Content-Type": "application/json" }, body: JSON.stringify({ url: row.dataset.url }) });
+    if (!r.ok) throw new Error(r.status);
+    row.classList.add("gone");
+    setTimeout(loadBlocked, 220);
+  } catch (err) { b.disabled = false; setLive(false); }
+});
 
 function showTab(id) {
   if (id === current) return;

@@ -124,7 +124,7 @@ class PlatformRunner:
             if seen and listing.price >= seen.price:
                 continue
             report.new += 1
-            verdict = self.analyzer.evaluate(listing)
+            verdict = self._check_seller(self.analyzer.evaluate(listing))
             if seen:
                 verdict.previous_price = seen.price
             if verdict.needs_enrichment and not self.warming_up:
@@ -149,7 +149,7 @@ class PlatformRunner:
                 report.deferred += 1
                 continue
             report.enriched += 1
-            final = self.analyzer.evaluate(listing)
+            final = self._check_seller(self.analyzer.evaluate(listing))
             final.previous_price = verdict.previous_price
             if final.needs_enrichment:  # should not happen once enriched
                 final.needs_enrichment = False
@@ -161,6 +161,13 @@ class PlatformRunner:
             self.warming_up = False
             self.log.info("Warm-up done: %d listings recorded, alerts are now live", report.new)
         return report
+
+    def _check_seller(self, v: Verdict) -> Verdict:
+        """A seller on the blacklist is rejected before anything else is loaded."""
+        if self.store.is_blocked(v.listing.seller_url):
+            v.accepted, v.reason = False, "blocked_seller"
+            v.detail, v.needs_enrichment = v.listing.seller_name or v.listing.seller_url, False
+        return v
 
     async def _finalize(self, v: Verdict, seen: SeenListing | None,
                         report: CycleReport) -> None:

@@ -37,6 +37,7 @@ REASONS = {
     "discount": "Discount outside the configured range",
     "too_good_to_be_true": "Discount suspiciously high (likely scam)",
     "seller": "Seller does not meet criteria",
+    "blocked_seller": "Seller on your blacklist",
     "low_profit": "Resale profit below the configured minimum",
 }
 

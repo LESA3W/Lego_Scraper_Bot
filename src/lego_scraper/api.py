@@ -108,6 +108,15 @@ class Api:
             if not self.store.mark_deal(int(parts[2]), **flags[parts[3]]):
                 raise HttpError(404, "no such deal")
             return {"ok": True}
+        if parts[:2] == ["api", "sellers"] and len(parts) == 3 and parts[2] in ("block", "unblock"):
+            url = body.get("url") if isinstance(body, dict) else None
+            if not isinstance(url, str) or not url.startswith("http"):
+                raise HttpError(400, "expected {\"url\": \"https://...\"}")
+            if parts[2] == "unblock":
+                return {"ok": self.store.unblock_seller(url)}
+            hidden = self.store.block_seller(url, str(body.get("name") or "")[:80],
+                                             str(body.get("platform") or "")[:20])
+            return {"ok": True, "hidden": hidden}
         if parts == ["api", "config"]:
             if not isinstance(body, dict) or not isinstance(body.get("config"), dict):
                 raise HttpError(400, "expected {\"config\": {...}}")
@@ -141,6 +150,8 @@ class Api:
             return Html(DEALS_PAGE)
         if parts == ["reglages"]:
             return Html(SETTINGS_PAGE)
+        if parts == ["api", "sellers", "blocked"]:
+            return {"sellers": self.store.blocked_sellers()}
         if parts == ["api", "config"]:
             return {"version": __version__,
                     "config": self.config.model_dump(mode="json"),

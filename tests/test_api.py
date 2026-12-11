@@ -217,3 +217,14 @@ def test_favourites_are_kept_by_the_cleanup(store):
     store.db.execute("UPDATE deals SET ts=0")
     store.prune(keep_days=1)
     assert [d["listing"]["title"] for d in store.recent_deals()] == ["A"]
+
+
+async def test_block_and_unblock_seller(api, store):
+    a = api([])
+    url = "https://www.vinted.fr/member/9"
+    assert a.handle_post("/api/sellers/block", {"url": url, "name": "bob"})["ok"]
+    assert [s["url"] for s in (await a.handle("/api/sellers/blocked", {}))["sellers"]] == [url]
+    assert a.handle_post("/api/sellers/unblock", {"url": url}) == {"ok": True}
+    with pytest.raises(HttpError) as e:
+        a.handle_post("/api/sellers/block", {"url": "javascript:alert(1)"})
+    assert e.value.status == 400
