@@ -108,3 +108,25 @@ def test_old_config_with_discord_settings_still_loads(tmp_path):
     config = load_config(path, env_file=tmp_path / "none.env")
     assert config.filters.price_drop_min_pct == 8
     assert config.platforms.vinted.enabled
+
+
+async def test_deal_shown_gets_live_shop_prices(analyzer, store, config):
+    from lego_scraper.shop import ShopPrice
+
+    class FakeShop:
+        calls = 0
+
+        async def get(self, set_id, link):
+            FakeShop.calls += 1
+            return ShopPrice(best_total=80.0, best_shop="Amazon", lego_price=99.99,
+                             offers=4, checked_at=1.0)
+
+    source = FakeSource([])
+    r, _ = runner(analyzer, store, config, source, warmup=False)
+    r.shop = FakeShop()
+    source.listings.append(make_listing(id="new", price=20.0))
+    await r.run_cycle(1)
+    deal = store.recent_deals()[0]
+    assert deal["shop"]["best_total"] == 80.0 and deal["shop"]["lego_price"] == 99.99
+    assert deal["reference_price"] == 80.0 and deal["discount_pct"] == 75
+    assert FakeShop.calls == 1

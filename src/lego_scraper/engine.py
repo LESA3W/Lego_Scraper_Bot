@@ -15,6 +15,7 @@ from lego_scraper.deal import estimate_negotiation, estimate_profit, listing_age
 from lego_scraper.market import MarketLookup
 from lego_scraper.models import Listing, Verdict
 from lego_scraper.serialize import verdict_json
+from lego_scraper.shop import ShopPrices
 from lego_scraper.sources import RateLimited, Source, SourceError, WaitingForHuman
 from lego_scraper.store import SeenListing, Store
 
@@ -56,6 +57,7 @@ class PlatformRunner:
         self.warming_up = silent_warmup and not self._has_history()
         # Resale is priced where it happens: Vinted's new listings, for every platform.
         self.market = MarketLookup(market_source or source, analyzer, store)
+        self.shop = ShopPrices(store)
 
     def _has_history(self) -> bool:
         row = self.store.db.execute(
@@ -213,6 +215,7 @@ class PlatformRunner:
             if notify:
                 self.log.info("DEAL %s [%s] %.2f EUR, %s%% off: %s", v.match.set.name,
                               v.match.set.id, li.price, v.discount, li.url)
+                await self._add_shop_prices(v)
                 self.store.record_deal(self.platform, li.id, verdict_json(v),
                                        market=v.extra.get("market"))
                 if self.on_deal:
@@ -222,3 +225,18 @@ class PlatformRunner:
         report.rejected += 1
         report.reasons[v.reason or "?"] = report.reasons.get(v.reason or "?", 0) + 1
         self.store.record_event(self.platform, "rejected", v.reason)
+
+    async def _add_shop_prices(self, v: Verdict) -> None:
+        """Today's lowest new price with delivery and the LEGO price, read only for a deal
+        about to be shown. The discount is then measured against that live price."""
+        lego_set = v.match.set
+        price = await self.shop.get(lego_set.id, lego_set.link)
+        if price is None:
+            return
+        v.extra["shop"] = {"best_total": price.best_total, "best_shop": price.best_shop,
+                           "lego_price": price.lego_price, "offers": price.offers,
+                           "checked_at": price.checked_at}
+        if price.best_total:
+            v.reference_price = price.best_total
+            v.reference_label = "Neuf livré le moins cher"
+            v.discount = round(100 * (1 - v.listing.price / price.best_total))

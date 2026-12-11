@@ -209,6 +209,12 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 .ref { color: var(--faint); text-decoration: line-through; font-size: 14px; font-variant-numeric: tabular-nums; }
 .drop { color: var(--green); font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; gap: 3px; }
 .drop svg.i { width: 13px; height: 13px; }
+.shop { display: flex; align-items: center; gap: 7px; height: 20px; font-size: 13px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop svg.i { width: 15px; height: 15px; flex: none; }
+.shop b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.shop .sep { opacity: .45; }
+.shop.na { background: none; color: var(--faint); }
 .nego { display: flex; align-items: center; gap: 8px; background: var(--amber-soft); color: var(--amber); border-radius: 10px;
   padding: 0 12px; height: 36px; font-size: 14px; font-weight: 500; }
 .nego b { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -399,6 +405,11 @@ function cardHtml(d) {
   const nego = d.free ? `${ic("gift")}<span><b>Gratuit ou don</b> : écris vite au vendeur</span>`
     : n ? `${ic("tag")}<span>Vise <b>${eur(n.target)}</b> (−${n.pct} %) · ouvre à <b>${eur(n.opening)}</b></span>`
                  : `${ic("tag")}<span>Pas d'estimation de négo</span>`;
+  const sh = d.shop;
+  const when = sh && sh.checked_at ? new Date(sh.checked_at * 1000).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const shop = sh && (sh.best_total || sh.lego_price)
+    ? `<div class="shop" title="Avenue de la Brique, vu le ${esc(when)}${sh.best_shop ? ` · le moins cher : ${esc(sh.best_shop)}` : ""}">${ic("store")}<span>${sh.best_total ? `Neuf dès <b>${eur(sh.best_total)}</b> livré` : "Plus en boutique"}${sh.lego_price ? `<span class="sep"> · </span>LEGO <b>${eur(sh.lego_price)}</b>` : ""}</span></div>`
+    : `<div class="shop na">${ic("store")}<span>Prix boutique pas vérifié</span></div>`;
   const profit = p
     ? `<div class="profit${d.market_live ? " clickable" : ""}" ${d.market_live ? 'data-act="market" role="button" tabindex="0"' : ""} title="Sans négo – avec négo, si tu revends ~${eur(Math.round(p.resale))}${d.market_live ? ` : médiane ${eur(d.market_median)} des autres annonces neuves de ce set sur Vinted, sans celle-ci` : ""}"><small>Bénéfice${p.resale ? ` · revente ~${eur(Math.round(p.resale))}` : ""}</small><b>${d.free || p.profit_listed === p.profit_target ? signed(p.profit_target) : `${signed(p.profit_listed)}<span class="to">–</span>${signed(p.profit_target)}`}</b>${d.market_live && d.market_samples ? `<span class="see">${d.market_samples} annonces ${ic("chev")}</span>` : ""}</div>`
     : `<div class="profit na"><small>Bénéfice</small><b>-</b></div>`;
@@ -415,6 +426,7 @@ function cardHtml(d) {
       <div class="prices"><span class="price">${eur(l.price)}</span>
         ${d.reference_price ? `<span class="ref">${eur(d.reference_price)}</span>` : ""}
         ${d.previous_price ? `<span class="drop">${ic("trend-down")}${eur(d.previous_price)}</span>` : ""}</div>
+      ${shop}
       <div class="nego${n ? "" : " na"}">${nego}</div>
       ${profit}
       <div class="actions">
@@ -428,7 +440,7 @@ function cardHtml(d) {
 
 // What decides whether a card must be rebuilt. Seen, hidden and the age are patched in place,
 // so their transitions can play.
-const sigOf = d => JSON.stringify([d.listing, d.negotiation, d.profit, d.set, d.discount_pct, d.reference_price, d.previous_price, d.free, d.sealed, d.market_samples]);
+const sigOf = d => JSON.stringify([d.listing, d.negotiation, d.profit, d.set, d.discount_pct, d.reference_price, d.previous_price, d.free, d.sealed, d.market_samples, d.shop]);
 
 function patch(el, d) {
   el.classList.toggle("is-seen", !!d.seen);

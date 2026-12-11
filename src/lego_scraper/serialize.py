@@ -48,6 +48,7 @@ def verdict_json(v: Verdict) -> dict:
         "market_p25": v.extra.get("market_p25"),
         "sealed": says_sealed(v.listing),
         "free": bool(v.extra.get("free")),
+        "shop": v.extra.get("shop"),
         "negotiation": to_json(v.negotiation),
         "profit": to_json(v.profit),
         "listing": to_json(v.listing),

@@ -57,6 +57,11 @@ CREATE TABLE IF NOT EXISTS market (
     ts REAL NOT NULL,
     prices TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS shop (
+    set_id TEXT PRIMARY KEY,
+    ts REAL NOT NULL,
+    payload TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS deal_market (
     deal_id INTEGER PRIMARY KEY,
     payload TEXT NOT NULL
@@ -247,6 +252,18 @@ class Store:
     def save_market(self, set_id: str, prices: dict[str, float]) -> None:
         self.db.execute("INSERT OR REPLACE INTO market VALUES (?, ?, ?)",
                         (set_id, time.time(), json.dumps(prices)))
+        self.db.commit()
+
+    def get_shop(self, set_id: str, max_age: float) -> dict | None:
+        """Live shop prices of a set (Avenue de la Brique), if read recently."""
+        row = self.db.execute("SELECT ts, payload FROM shop WHERE set_id=?", (set_id,)).fetchone()
+        if row is None or time.time() - row[0] > max_age:
+            return None
+        return json.loads(row[1])
+
+    def save_shop(self, set_id: str, payload: dict) -> None:
+        self.db.execute("INSERT OR REPLACE INTO shop VALUES (?, ?, ?)",
+                        (set_id, time.time(), json.dumps(payload, ensure_ascii=False)))
         self.db.commit()
 
     def record_event(self, platform: str, kind: str, reason: str | None = None) -> None:
