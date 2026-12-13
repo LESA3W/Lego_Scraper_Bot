@@ -273,6 +273,14 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 @media (hover: hover) and (pointer: fine) { .fav:hover { background: rgba(20,18,16,.78); } }
 .fav:active { transform: scale(.9); }
 .fav svg.i { width: 18px; height: 18px; transition: transform 220ms var(--ease-out); }
+.finds { position: absolute; bottom: 10px; right: 56px; display: flex; gap: 8px; }
+.find { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  box-shadow: 0 2px 8px rgba(0,0,0,.25); transition: transform 160ms var(--ease-out), filter 150ms ease; }
+.find svg.i { width: 18px; height: 18px; stroke-width: 2.6; }
+.find.vt { background: #09a5ae; }
+.find.lbc { background: #ec5a13; }
+@media (hover: hover) and (pointer: fine) { .find:hover { filter: brightness(.92); } }
+.find:active { transform: scale(.9); }
 .card.is-fav .fav { color: var(--yellow); background: rgba(20,18,16,.78); }
 .card.is-fav .fav svg.i { fill: var(--yellow); transform: scale(1.08); }
 .hide { width: 36px; height: 36px; border: 0; cursor: pointer; border-radius: 50%; display: grid; place-items: center; color: #fff; background: transparent;
@@ -549,6 +557,11 @@ function linkBtn(url, inner, cls = "", attrs = "") {
            : `<a class="btn ${cls}" aria-disabled="true">${inner}</a>`;
 }
 
+// New listings of the same set, newest first, on each platform.
+const setQuery = set => `lego ${set.id}${set.name ? " " + set.name : ""}`;
+const vintedSearch = set => `https://www.vinted.fr/catalog?search_text=${encodeURIComponent(setQuery(set))}&status_ids[]=1&status_ids[]=6&order=newest_first`;
+const lbcSearch = set => `https://www.leboncoin.fr/recherche?category=41&text=${encodeURIComponent(setQuery(set))}&item_condition=1&sort=time&order=desc&kst=k`;
+
 function cardHtml(d) {
   const l = d.listing || {}, n = d.negotiation, p = d.profit, set = d.set || {};
   const photo = safeUrl(l.image)
@@ -577,6 +590,10 @@ function cardHtml(d) {
       ${d.sealed ? `<span class="sealed">Scellé</span>` : ""}
       ${d.free ? `<span class="off free">Gratuit</span>` : d.discount_pct != null ? `<span class="off">−${Math.round(d.discount_pct)} %</span>` : ""}
       ${src}
+      ${set.id ? `<div class="finds">
+        <a class="find vt" href="${esc(vintedSearch(set))}" target="_blank" rel="noopener noreferrer" title="Chercher ce set neuf sur Vinted" aria-label="Chercher ce set neuf sur Vinted">${ic("search")}</a>
+        <a class="find lbc" href="${esc(lbcSearch(set))}" target="_blank" rel="noopener noreferrer" title="Chercher ce set neuf sur LeBonCoin" aria-label="Chercher ce set neuf sur LeBonCoin">${ic("search")}</a>
+      </div>` : ""}
       <button class="fav" type="button" data-act="toggle-fav">${ic("star")}</button>
       <div class="ctl"><span class="seen-tag">${ic("eye")}Déjà vu</span><button class="hide" type="button" data-act="toggle-hide"></button></div>
     </div>
