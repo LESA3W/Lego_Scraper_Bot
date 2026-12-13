@@ -242,3 +242,17 @@ async def test_photo_proxy_only_serves_product_photos(api):
         with pytest.raises(HttpError) as e:
             await a.handle("/api/photo", {"u": [bad]})
         assert e.value.status == 400
+
+
+def test_note_on_a_deal(api, store):
+    store.record_deal("vinted", "1", {"listing": {"title": "A"}})
+    a = api([])
+    deal_id = store.recent_deals()[0]["id"]
+    saved = a.handle_post(f"/api/deals/{deal_id}/note", {"note": " propose 70 € "})
+    assert saved["note"] == "propose 70 €"
+    assert store.recent_deals()[0]["note"] == "propose 70 €"
+    a.handle_post(f"/api/deals/{deal_id}/note", {"note": ""})
+    assert store.recent_deals()[0]["note"] == ""
+    with pytest.raises(HttpError) as e:
+        a.handle_post(f"/api/deals/{deal_id}/note", {"note": "x" * 1001})
+    assert e.value.status == 400

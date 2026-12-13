@@ -103,6 +103,8 @@ class Store:
         for column in ("seen_at", "hidden_at", "fav_at"):
             if column not in columns:
                 self.db.execute(f"ALTER TABLE deals ADD COLUMN {column} REAL")
+        if "note" not in columns:
+            self.db.execute("ALTER TABLE deals ADD COLUMN note TEXT")
         if not had_deals:
             self._backfill_deals()
 
@@ -163,13 +165,20 @@ class Store:
 
     def recent_deals(self, limit: int = 100, after_id: int = 0) -> list[dict]:
         rows = self.db.execute(
-            "SELECT id, ts, payload, seen_at, hidden_at, fav_at FROM deals WHERE id>? "
+            "SELECT id, ts, payload, seen_at, hidden_at, fav_at, note FROM deals WHERE id>? "
             "ORDER BY id DESC LIMIT ?",
             (after_id, limit),
         ).fetchall()
         return [{**json.loads(p), "id": i, "ts": ts, "seen": seen is not None,
-                 "hidden": hidden is not None, "fav": fav is not None}
-                for i, ts, p, seen, hidden, fav in rows]
+                 "hidden": hidden is not None, "fav": fav is not None, "note": note or ""}
+                for i, ts, p, seen, hidden, fav, note in rows]
+
+    def set_note(self, deal_id: int, note: str) -> bool:
+        """Your own note on a deal; an empty one removes it. False if the deal does not exist."""
+        cur = self.db.execute("UPDATE deals SET note=? WHERE id=?",
+                              (note.strip() or None, deal_id))
+        self.db.commit()
+        return cur.rowcount > 0
 
     def mark_deal(self, deal_id: int, *, seen: bool | None = None,
                   hidden: bool | None = None, fav: bool | None = None) -> bool:
@@ -352,6 +361,8 @@ class Store:
         self.db.execute("DELETE FROM events WHERE ts<?", (cutoff,))
         # Favourites are kept: the person chose to keep them.
         self.db.execute("DELETE FROM deal_market WHERE deal_id IN "
-                        "(SELECT id FROM deals WHERE ts<? AND fav_at IS NULL)", (cutoff,))
-        self.db.execute("DELETE FROM deals WHERE ts<? AND fav_at IS NULL", (cutoff,))
+                        "(SELECT id FROM deals WHERE ts<? AND fav_at IS NULL AND note IS NULL)",
+                        (cutoff,))
+        self.db.execute("DELETE FROM deals WHERE ts<? AND fav_at IS NULL AND note IS NULL",
+                        (cutoff,))
         self.db.commit()

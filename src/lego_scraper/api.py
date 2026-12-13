@@ -111,6 +111,15 @@ class Api:
         flags = {"seen": {"seen": True}, "unseen": {"seen": False},
                  "hide": {"hidden": True}, "unhide": {"hidden": False},
                  "fav": {"fav": True}, "unfav": {"fav": False}}
+        if len(parts) == 4 and parts[:2] == ["api", "deals"] and parts[3] == "note":
+            if not parts[2].isdigit():
+                raise HttpError(400, "deal id must be numeric")
+            note = body.get("note") if isinstance(body, dict) else None
+            if not isinstance(note, str) or len(note) > 1000:
+                raise HttpError(400, "expected {\"note\": \"...\"}, 1000 characters at most")
+            if not self.store.set_note(int(parts[2]), note):
+                raise HttpError(404, "no such deal")
+            return {"ok": True, "note": note.strip()}
         if len(parts) == 4 and parts[:2] == ["api", "deals"] and parts[3] in flags:
             if not parts[2].isdigit():
                 raise HttpError(400, "deal id must be numeric")

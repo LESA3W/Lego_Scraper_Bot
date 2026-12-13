@@ -16,6 +16,7 @@ _ICONS = {
     "bell-off": '<path d="M10.3 21a2 2 0 0 0 3.4 0"/><path d="M17 17H4a1 1 0 0 1-.7-1.7C4.6 14 6 12.5 6 8a6 6 0 0 1 .3-1.7"/><path d="m2 2 20 20"/><path d="M8.7 3A6 6 0 0 1 18 8c0 2.7.8 4.7 1.7 6"/>',
     "external": '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
     "box": '<path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+    "note": '<path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     "pause": '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
     "play": '<path d="M6 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L7.5 3.64A1 1 0 0 0 6 4.5Z"/>',
     "copy": '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h11"/>',
@@ -419,6 +420,31 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 .meta span { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .meta svg.i { width: 13px; height: 13px; }
 .meta .warn { color: var(--amber); font-weight: 700; }
+.note-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 150px; border: 0; cursor: pointer;
+  background: transparent; color: var(--muted); font: 600 13px/1 var(--body); padding: 4px 7px; border-radius: 8px;
+  transition: background-color 150ms ease, transform 160ms var(--ease-out); }
+.meta .note-btn { flex: 0 1 auto; }
+.meta .note-btn span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta .resell { flex: none; }
+.note-btn svg.i { width: 14px; height: 14px; flex: none; }
+.note-btn:hover { background: var(--paper-2); color: var(--ink); }
+.note-btn:active { transform: scale(.96); }
+.note-btn.has { background: var(--yellow-soft); color: #5c4700; font-weight: 700; }
+.meta .note-btn + .resell { margin-left: 0; }
+.notepop { position: fixed; z-index: 60; width: 300px; padding: 12px; border-radius: 14px; background: var(--card);
+  border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(20,18,16,.22); display: flex; flex-direction: column; gap: 10px;
+  transform-origin: bottom right; animation: ctx-in 150ms var(--ease-out); }
+.notepop b { font: 800 15px/1.2 var(--display); }
+.notepop textarea { width: 100%; min-height: 96px; resize: vertical; font: 500 15px/1.4 var(--body); color: var(--ink);
+  background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+.notepop textarea:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+.notepop .row2 { display: flex; gap: 8px; justify-content: flex-end; }
+.notepop button { border: 0; cursor: pointer; border-radius: 9px; padding: 9px 14px; font: 700 14px/1 var(--body);
+  transition: transform 160ms var(--ease-out), filter 150ms ease; }
+.notepop button:active { transform: scale(.96); }
+.notepop .save { background: var(--ink); color: var(--paper); }
+.notepop .del { background: transparent; color: var(--red); margin-right: auto; }
+.notepop small { color: var(--faint); font-size: 12px; }
 .resell { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; cursor: pointer;
   font: 700 13px/1 var(--body); color: var(--ink); padding: 4px 6px; margin-right: -6px; border-radius: 8px;
   transition: background-color 150ms ease, transform 160ms var(--ease-out); }
@@ -568,13 +594,13 @@ function cardHtml(d) {
         ${linkBtn(set.link, `${ic("lego-head")}Set`, "adlb", 'title="Voir le set sur Avenue de la Brique"')}
         ${linkBtn(l.seller_url, `${ic("user")}Vendeur`, "seller", 'title="Clic droit : bloquer ce vendeur"')}
       </div>
-      <div class="meta">${meta.join("")}<button class="resell" type="button" data-act="sell">${ic("tag")}Revendre</button></div>
+      <div class="meta">${meta.join("")}<button class="note-btn${d.note ? " has" : ""}" type="button" data-act="note" title="${d.note ? esc(d.note) : "Ajouter une note"}">${ic("note")}<span>${d.note ? esc(d.note) : "Note"}</span></button><button class="resell" type="button" data-act="sell">${ic("tag")}Revendre</button></div>
     </div>`;
 }
 
 // What decides whether a card must be rebuilt. Seen, hidden and the age are patched in place,
 // so their transitions can play.
-const sigOf = d => JSON.stringify([d.listing, d.negotiation, d.profit, d.set, d.discount_pct, d.reference_price, d.previous_price, d.free, d.sealed, d.market_samples, d.shop]);
+const sigOf = d => JSON.stringify([d.listing, d.negotiation, d.profit, d.set, d.discount_pct, d.reference_price, d.previous_price, d.free, d.sealed, d.market_samples, d.shop, d.note]);
 
 function patch(el, d) {
   el.classList.toggle("is-seen", !!d.seen);
@@ -612,7 +638,7 @@ function visible() {
     if (pMax != null && !(l.price <= pMax)) return false;
     if (gain != null && !((d.profit?.profit_target ?? -Infinity) >= gain)) return false;
     if (off != null && !((d.discount_pct ?? -Infinity) >= off)) return false;
-    if (q && !norm(`${l.title} ${d.set?.id ?? ""} ${d.set?.name ?? ""}`).includes(q)) return false;
+    if (q && !norm(`${l.title} ${d.set?.id ?? ""} ${d.set?.name ?? ""} ${d.note ?? ""}`).includes(q)) return false;
     return true;
   });
   const by = {
@@ -756,6 +782,43 @@ async function blockSeller(d, url, name) {
   });
 }
 
+const pendingNote = new Map();  // notes typed but not yet saved on the server
+let notePop = null;
+function closeNote() { notePop?.remove(); notePop = null; }
+document.addEventListener("pointerdown", e => { if (notePop && !notePop.contains(e.target) && !e.target.closest(".note-btn")) closeNote(); });
+addEventListener("resize", closeNote);
+
+function openNote(d, btn) {
+  closeNote(); closeCtx();
+  notePop = document.createElement("div");
+  notePop.className = "notepop"; notePop.setAttribute("role", "dialog"); notePop.setAttribute("aria-label", "Note sur l'annonce");
+  notePop.innerHTML = `<b>Ta note</b><textarea maxlength="1000" placeholder="Ex : vendeur contacté, propose 70 €"></textarea>
+    <div class="row2">${d.note ? `<button type="button" class="del">Supprimer</button>` : ""}<button type="button" class="save">Enregistrer</button></div>
+    <small>Ctrl + Entrée pour enregistrer</small>`;
+  document.body.append(notePop);
+  const ta = notePop.querySelector("textarea");
+  ta.value = d.note || "";
+  const r = btn.getBoundingClientRect(), w = notePop.offsetWidth, h = notePop.offsetHeight;
+  notePop.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
+  notePop.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : Math.min(r.bottom + 8, innerHeight - h - 8)) + "px";
+  ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  const save = async text => {
+    closeNote();
+    const before = d.note || "";
+    d.note = text.trim(); pendingNote.set(d.id, d.note); render();
+    try { await post(`/api/deals/${d.id}/note`, { note: d.note }); toast(d.note ? "Note enregistrée" : "Note supprimée"); }
+    catch (e) { d.note = before; render(); setLive(false); toast("Le bot ne répond pas, la note n'est pas enregistrée."); }
+    finally { pendingNote.delete(d.id); }
+    btn.isConnected && btn.focus();
+  };
+  notePop.querySelector(".save").onclick = () => save(ta.value);
+  notePop.querySelector(".del")?.addEventListener("click", () => save(""));
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(ta.value); }
+    if (e.key === "Escape") { e.stopPropagation(); closeNote(); btn.focus(); }
+  });
+}
+
 function setHidden(d, hidden) { d.hidden = hidden; render(); send(d.id, hidden ? "hide" : "unhide"); }
 
 grid.addEventListener("click", e => {
@@ -765,6 +828,7 @@ grid.addEventListener("click", e => {
   if (!d) return;
   if (el.dataset.act === "market") { openMarket(d, el); return; }
   if (el.dataset.act === "sell") { openSell(d, el); return; }
+  if (el.dataset.act === "note") { openNote(d, el); return; }
   if (el.dataset.act === "toggle-fav") {
     e.preventDefault();
     d.fav = !d.fav; render(); pendingFav.add(d.id);
@@ -1011,7 +1075,7 @@ fwrap.innerHTML = `
   <button type="button" class="chip" id="fbtn" aria-expanded="false" aria-controls="panel"></button>
   <div class="panel" id="panel" hidden role="dialog" aria-label="Filtres">
     <h3>Filtrer et trier</h3>
-    <div class="f"><label for="f-q">Recherche</label><input id="f-q" type="search" placeholder="Titre ou numéro de set" autocomplete="off"></div>
+    <div class="f"><label for="f-q">Recherche</label><input id="f-q" type="search" placeholder="Titre, numéro de set ou note" autocomplete="off"></div>
     <div class="f"><label for="f-theme">Série</label><select id="f-theme">
       <option value="all">Toutes les séries</option><option>Star Wars</option><option>Harry Potter</option>
       <option>Icons</option><option>Ideas</option><option>Botanicals</option><option>Ninjago</option><option>Technic</option></select></div>
@@ -1081,7 +1145,8 @@ async function poll() {
     // Keep local seen/hidden choices that the server has not confirmed yet.
     const local = new Map(state.deals.map(d => [d.id, d]));
     state.deals = data.deals.map(d => ({ ...d, seen: d.seen || !!local.get(d.id)?.seen,
-      fav: pendingFav.has(d.id) ? local.get(d.id)?.fav : d.fav }));
+      fav: pendingFav.has(d.id) ? local.get(d.id)?.fav : d.fav,
+      note: pendingNote.has(d.id) ? pendingNote.get(d.id) : d.note }));
     state.lastId = Math.max(state.lastId, ...data.deals.map(d => d.id), 0);
     if (fresh.length) {
       if (state.sound) beep();
