@@ -560,7 +560,8 @@ function linkBtn(url, inner, cls = "", attrs = "") {
 }
 
 // New listings of the same set, newest first, on each platform.
-const setQuery = set => `lego ${set.id}${set.name ? " " + set.name : ""}`;
+// Number only: sellers write the name in French, English or not at all, so the name hides listings.
+const setQuery = set => `lego ${set.id}`;
 const vintedSearch = set => `https://www.vinted.fr/catalog?search_text=${encodeURIComponent(setQuery(set))}&status_ids[]=1&status_ids[]=6&order=newest_first`;
 const lbcSearch = set => `https://www.leboncoin.fr/recherche?category=41&text=${encodeURIComponent(setQuery(set))}&item_condition=1&sort=time&order=desc&kst=k`;
 
