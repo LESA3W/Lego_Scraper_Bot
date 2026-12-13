@@ -273,10 +273,10 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 @media (hover: hover) and (pointer: fine) { .fav:hover { background: rgba(20,18,16,.78); } }
 .fav:active { transform: scale(.9); }
 .fav svg.i { width: 18px; height: 18px; transition: transform 220ms var(--ease-out); }
-.finds { position: absolute; bottom: 10px; right: 56px; display: flex; gap: 8px; }
-.find { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: #fff;
-  box-shadow: 0 2px 8px rgba(0,0,0,.25); transition: transform 160ms var(--ease-out), filter 150ms ease; }
-.find svg.i { width: 18px; height: 18px; stroke-width: 2.6; }
+.finds { display: flex; gap: 6px; flex: none; margin-left: auto; }
+.find { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  transition: transform 160ms var(--ease-out), filter 150ms ease; }
+.find svg.i { width: 14px; height: 14px; stroke-width: 2.6; }
 .find.vt { background: #09a5ae; }
 .find.lbc { background: #ec5a13; }
 @media (hover: hover) and (pointer: fine) { .find:hover { filter: brightness(.92); } }
@@ -291,7 +291,9 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 .body { padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 9px; flex: 1; }
 /* Fixed-height rows: whatever the text, buttons land at the same place on every card. */
 .set, .meta, .nego { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.set { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; height: 16px; }
+.set { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; height: 26px;
+  display: flex; align-items: center; gap: 8px; }
+.set .set-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .set b { color: var(--ink); font-weight: 700; }
 .set .theme { color: var(--red); font-weight: 800; margin-right: 6px; }
 .title { margin: 0; font: 600 16px/1.3 var(--body); height: calc(2 * 1.3em);
@@ -590,15 +592,14 @@ function cardHtml(d) {
       ${d.sealed ? `<span class="sealed">Scellé</span>` : ""}
       ${d.free ? `<span class="off free">Gratuit</span>` : d.discount_pct != null ? `<span class="off">−${Math.round(d.discount_pct)} %</span>` : ""}
       ${src}
-      ${set.id ? `<div class="finds">
-        <a class="find vt" href="${esc(vintedSearch(set))}" target="_blank" rel="noopener noreferrer" title="Chercher ce set neuf sur Vinted" aria-label="Chercher ce set neuf sur Vinted">${ic("search")}</a>
-        <a class="find lbc" href="${esc(lbcSearch(set))}" target="_blank" rel="noopener noreferrer" title="Chercher ce set neuf sur LeBonCoin" aria-label="Chercher ce set neuf sur LeBonCoin">${ic("search")}</a>
-      </div>` : ""}
       <button class="fav" type="button" data-act="toggle-fav">${ic("star")}</button>
       <div class="ctl"><span class="seen-tag">${ic("eye")}Déjà vu</span><button class="hide" type="button" data-act="toggle-hide"></button></div>
     </div>
     <div class="body">
-      <div class="set">${set.theme && set.theme !== "Star Wars" ? `<span class="theme">${esc(set.theme)}</span>` : ""}<b>${esc(set.id || "")}</b>${set.id ? " · " : ""}${esc(set.name || "Set")}</div>
+      <div class="set"><span class="set-name">${set.theme && set.theme !== "Star Wars" ? `<span class="theme">${esc(set.theme)}</span>` : ""}<b>${esc(set.id || "")}</b>${set.id ? " · " : ""}${esc(set.name || "Set")}</span>${set.id ? `<div class="finds">
+        <a class="find vt" href="${esc(vintedSearch(set))}" target="_blank" rel="noopener noreferrer" title="Chercher ce set neuf sur Vinted" aria-label="Chercher ce set neuf sur Vinted">${ic("search")}</a>
+        <a class="find lbc" href="${esc(lbcSearch(set))}" target="_blank" rel="noopener noreferrer" title="Chercher ce set neuf sur LeBonCoin" aria-label="Chercher ce set neuf sur LeBonCoin">${ic("search")}</a>
+</div>` : ""}</div>
       <h2 class="title" title="${esc(l.title)}">${esc(l.title)}</h2>
       <div class="prices"><span class="price">${eur(l.price)}</span>
         ${d.reference_price ? `<span class="ref">${eur(d.reference_price)}</span>` : ""}
