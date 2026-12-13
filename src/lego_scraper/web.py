@@ -563,7 +563,7 @@ function linkBtn(url, inner, cls = "", attrs = "") {
 // Number only: sellers write the name in French, English or not at all, so the name hides listings.
 const setQuery = set => `lego ${set.id}`;
 const vintedSearch = set => `https://www.vinted.fr/catalog?search_text=${encodeURIComponent(setQuery(set))}&status_ids[]=1&status_ids[]=6&order=newest_first`;
-const lbcSearch = set => `https://www.leboncoin.fr/recherche?category=41&text=${encodeURIComponent(setQuery(set))}&item_condition=1&sort=time&order=desc&kst=k`;
+const lbcSearch = set => `https://www.leboncoin.fr/recherche?category=41&text=${encodeURIComponent(setQuery(set))}&shippable=1&item_condition=1&sort=time&order=desc`;
 
 function cardHtml(d) {
   const l = d.listing || {}, n = d.negotiation, p = d.profit, set = d.set || {};
