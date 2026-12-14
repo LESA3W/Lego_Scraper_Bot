@@ -400,6 +400,9 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 .go-lbc:active { transform: scale(.98); }
 .go-lbc svg.i { width: 18px; height: 18px; }
 .tip { margin: 0; color: var(--muted); font-size: 13.5px; }
+.fld .count { color: var(--faint); font-size: 12.5px; }
+.seo { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; line-height: 1.4; }
+.seo b { font-weight: 700; }
 @media (max-width: 560px) { .photos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .ph .cap { font-size: 12px; } }
 .cmp .pr { font: 800 17px/1 var(--display); font-variant-numeric: tabular-nums; }
 .cmp.out { opacity: .5; }
@@ -911,8 +914,11 @@ const frNum = n => Number(n).toLocaleString("fr-FR", { minimumFractionDigits: Nu
 const FANS = { "Star Wars": "Star Wars", "Harry Potter": "Harry Potter", "Ninjago": "Ninjago", "Technic": "LEGO Technic" };
 
 function sellText(s, retired) {
-  const name = s.name_fr ? `« ${s.name_fr} »${s.name_en && s.name_en.toLowerCase() !== s.name_fr.toLowerCase() ? ` (${s.name_en})` : ""}` : `« ${s.name_en || "Set"} »`;
-  const lines = [`Bonjour, je vends ce LEGO ${s.theme ? s.theme + " " : ""}${s.set_id} ${name}`,
+  const en = s.name_en && s.name_fr && s.name_en.toLowerCase() !== s.name_fr.toLowerCase() ? ` (${s.name_en})` : "";
+  const name = `« ${s.name_fr || s.name_en || "Set"} »${en}`;
+  const lines = ["Bonjour,", "",
+    "✅ BOÎTE NEUVE EN PARFAIT ÉTAT, SCELLÉS D'ORIGINE INTACTS ✅", "",
+    `Je vends ce LEGO ${s.theme ? s.theme + " " : ""}${s.set_id} ${name}`,
     "Neuf, boîte scellée, jamais ouverte. Non fumeur.", ""];
   if (retired) lines.push("Set retiré de chez LEGO");
   if (s.best_total) lines.push(`Prix neuf le plus bas disponible aujourd'hui en magasin : ${frNum(s.best_total)}€ livraison comprise.`);
@@ -923,8 +929,18 @@ function sellText(s, retired) {
   if (s.pieces || s.released || s.minifigs) lines.push("");
   lines.push(`Parfait pour les fans de ${FANS[s.theme] || "LEGO"}, les collectionneurs ou comme cadeau à offrir.`,
     "Envoi soigné et bien protégé, ou remise en main propre possible.",
-    "Paiement sécurisé LeBonCoin uniquement.");
+    "Photos officielles du set : photos réelles de la boîte sur simple demande.", "",
+    // Search engine of the site matches words of the text too: every name a buyer may type.
+    `Réf. LEGO ${s.set_id}${s.name_fr ? " · " + s.name_fr : ""}${s.name_en ? " · " + s.name_en : ""}${s.theme ? " · LEGO " + s.theme : ""}`);
   return lines.join("\n");
+}
+
+// The number and the French name come first: they are what buyers type, and the start of a
+// title is what the results list shows. The English name follows while it fits.
+function sellTitle(s) {
+  const base = `LEGO ${s.set_id} ${s.name_fr || s.name_en || ""} Neuf Scellé`.replace(/\s+/g, " ").trim();
+  const more = [s.theme, s.name_fr && s.name_en && s.name_en.toLowerCase() !== s.name_fr.toLowerCase() ? s.name_en : ""].filter(Boolean).join(" ");
+  return more && base.length + more.length + 3 <= 100 ? `${base} - ${more}` : base.slice(0, 100);
 }
 
 async function copyText(text, btn) {
@@ -977,21 +993,32 @@ async function openSell(d, from) {
   const likelyRetired = s.best_total && s.lego_price && s.best_total >= 1.4 * s.lego_price;
   const photos = [["front", "Devant de la boîte"], ["built", "Set construit"], ["back", "Dos de la boîte"]];
   const fileOf = (k, i) => `${s.set_id}-${i + 1}-${({ front: "devant", built: "construit", back: "dos" })[k]}.jpg`;
-  const title = `LEGO ${s.theme ? s.theme + " " : ""}${s.set_id} ${s.name_fr || s.name_en || ""} - Neuf scellé`.replace(/\s+/g, " ");
+  const title = sellTitle(s);
   body.innerHTML = `
     <div class="fld"><div class="lab">Photos, dans cet ordre<button class="copy" type="button" id="dl-all">${ic("download")}<span>Tout télécharger</span></button></div>
       <div class="photos">${photos.map(([k, label], i) => `<div class="ph"><div class="frame">${s.photos[k] ? `<img src="/api/photo?u=${encodeURIComponent(s.photos[k])}" alt="${label}" loading="lazy">` : ic("box")}</div>
         <div class="cap"><small>${i + 1}</small>${label}</div></div>`).join("")}</div>
-      <p class="tip">Ajoute ensuite 1 ou 2 photos de <b>ta</b> boîte, avec les scellés en gros plan : c'est ce qui rassure l'acheteur.</p></div>
+      <p class="tip">La description dit que ce sont les photos officielles : garde ta boîte sous la main pour envoyer des photos réelles si on te les demande.</p></div>
     <div class="fld"><div class="lab"><label for="sell-t">Titre</label><button class="copy" type="button" data-copy="sell-t">${ic("copy")}<span>Copier</span></button></div>
-      <input type="text" id="sell-t" value="${esc(title)}"></div>
+      <input type="text" id="sell-t" maxlength="100" value="${esc(title)}"><small class="count" id="sell-tc"></small></div>
     <div class="fld"><div class="lab"><label for="sell-p">Prix</label><button class="copy" type="button" data-copy="sell-p">${ic("copy")}<span>Copier</span></button></div>
       <input type="text" id="sell-p" inputmode="numeric" value="${s.ask || ""}"></div>
     <label class="retired"><input type="checkbox" id="sell-r" ${likelyRetired ? "checked" : ""}><span>Set retiré de chez LEGO<small>${likelyRetired ? "Coché car la boutique la moins chère est bien au-dessus du prix LEGO. Vérifie avant de publier." : "À cocher seulement si tu l'as vérifié."}</small></span></label>
     <div class="fld"><div class="lab"><label for="sell-d">Description</label><button class="copy" type="button" data-copy="sell-d">${ic("copy")}<span>Copier</span></button></div>
       <textarea id="sell-d"></textarea></div>
+    <div class="fld"><div class="lab">Pour remonter dans les recherches</div>
+      <ul class="seo">
+        <li><b>Catégorie</b> Jeux &amp; Jouets, état <b>Neuf</b> : les acheteurs filtrent dessus.</li>
+        <li><b>Active la livraison</b> : beaucoup filtrent « livrable uniquement », sans elle tu n'apparais pas.</li>
+        <li>Publie <b>entre 18 h et 21 h</b>, ou le dimanche : la liste est triée par date, tu restes en haut quand le monde regarde.</li>
+        <li>Garde le numéro <b>${esc(s.set_id)}</b> et le nom dans le titre : c'est ce qu'on tape.</li>
+        <li>Réponds vite aux messages : les vendeurs réactifs sont mieux vus par les acheteurs.</li>
+      </ul></div>
     <a class="go-lbc" href="https://www.leboncoin.fr/deposer-une-annonce" target="_blank" rel="noopener noreferrer">${ic("external")}Déposer l'annonce sur LeBonCoin</a>`;
   const desc = document.getElementById("sell-d"), retired = document.getElementById("sell-r");
+  const tIn = document.getElementById("sell-t"), tCount = document.getElementById("sell-tc");
+  const countTitle = () => { const n = tIn.value.length; tCount.textContent = `${n} / 100 caractères${n > 50 ? " · les 50 premiers comptent le plus" : ""}`; };
+  tIn.addEventListener("input", countTitle); countTitle();
   let edited = false;
   desc.value = sellText(s, retired.checked);
   desc.addEventListener("input", () => { edited = true; });
