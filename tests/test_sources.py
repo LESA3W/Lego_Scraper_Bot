@@ -43,6 +43,7 @@ def test_vinted_catalog_parsing():
     assert listing.condition == Condition.NEW_WITH_TAGS
     assert listing.url == "https://www.vinted.fr/items/11081441382-lego-star-wars-75300"
     assert listing.image.endswith("f800.webp")
+    assert listing.images == ["https://images1.vinted.net/t/f800.webp"]
     assert listing.seller_url == "https://www.vinted.fr/member/27972097"
     assert not listing.enriched
 
@@ -54,7 +55,9 @@ def test_vinted_item_page_enrichment():
         '{"description":"Lego Star Wars 75300\\nBoîte neuve et scellée"},'
         '{"code":"status","data":{"id":50,"title":"Condition","value":"New without tags"}},'
         '{"data":{"badges":[],"business":false,"feedback_count":600,'
-        '"feedback_reputation":0.98,"name":"seller_x"},"type":"seller"}'
+        '"feedback_reputation":0.98,"name":"seller_x"},"type":"seller"},'
+        '"photos":[{"id":"a","is_main":true,"url":"https://images1.vinted.net/t/1.webp"},'
+        '{"id":"b","is_main":false,"url":"https://images1.vinted.net/t/2.webp"}]'
     )
     vinted.apply_item_page(listing, payload)
     assert listing.enriched
@@ -62,6 +65,8 @@ def test_vinted_item_page_enrichment():
     assert listing.condition == Condition.NEW_WITHOUT_TAGS
     assert listing.seller_rating == 4.9 and listing.seller_reviews == 600
     assert listing.seller_name == "seller_x"
+    assert [u.rsplit("/", 1)[1] for u in listing.images] == ["1.webp", "2.webp"]
+    assert listing.image.endswith("1.webp")
 
 
 def test_vinted_condition_labels_in_both_languages():

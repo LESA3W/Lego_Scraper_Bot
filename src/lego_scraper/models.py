@@ -51,6 +51,7 @@ class Listing:
     total_price: float | None = None  # price including buyer fees, when the platform exposes it
     condition: Condition = Condition.UNKNOWN
     image: str = ""
+    images: list[str] = field(default_factory=list)  # every photo, in the seller's order
     seller_name: str = ""
     seller_url: str = ""
     seller_rating: float | None = None  # out of 5

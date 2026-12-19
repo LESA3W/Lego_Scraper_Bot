@@ -248,7 +248,30 @@ DEALS_PAGE = _HEAD + r"""<title>Lego Scraper</title>
 }
 /* Same frame for every photo: cropped to fill, so every card has the same shape. */
 .photo { position: relative; height: 200px; flex: none; background: var(--paper-2); overflow: hidden; }
-.photo img.shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 300ms ease; }
+.photo .track { position: absolute; inset: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.photo .track::-webkit-scrollbar { display: none; }
+.photo img.shot { flex: 0 0 100%; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: start; opacity: 0; transition: opacity 300ms ease; }
+.photo .nav { position: absolute; top: 50%; width: 30px; height: 30px; margin-top: -15px; border: 0; border-radius: 50%; cursor: pointer;
+  display: grid; place-items: center; background: rgba(255,255,255,.92); color: #1b1813; box-shadow: 0 2px 8px rgba(0,0,0,.25);
+  opacity: 0; transition: opacity 150ms ease, transform 160ms var(--ease-out); }
+.photo .nav svg.i { width: 18px; height: 18px; stroke-width: 2.4; }
+.photo .nav.prev { left: 8px; } .photo .nav.prev svg.i { transform: rotate(180deg); }
+.photo .nav.next { right: 8px; }
+.photo .nav:active { transform: scale(.9); }
+.photo .nav[disabled] { opacity: 0 !important; pointer-events: none; }
+@media (hover: hover) and (pointer: fine) { .photo:hover .nav { opacity: 1; } }
+.photo .dots { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 5px; padding: 4px 6px;
+  border-radius: 999px; background: rgba(20,18,16,.45); pointer-events: none; }
+.photo .dots span { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.55); transition: background-color 150ms ease, transform 150ms ease; }
+.photo .dots span.on { background: #fff; transform: scale(1.2); }
+.preview { position: fixed; z-index: 55; padding: 8px; border-radius: 16px; background: var(--card); border: 1px solid var(--line);
+  box-shadow: 0 18px 48px rgba(20,18,16,.3); pointer-events: none; opacity: 0; transform: scale(.96);
+  transition: opacity 140ms ease, transform 160ms var(--ease-out); }
+.preview.on { opacity: 1; transform: none; }
+.preview img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 10px; background: #fff; }
+.preview .count { position: absolute; right: 16px; bottom: 16px; font: 700 12px/1 var(--body); color: #fff; background: rgba(20,18,16,.6);
+  padding: 5px 8px; border-radius: 999px; }
+@media (prefers-reduced-motion: reduce) { .preview { transition: none; } }
 .photo img.shot.ok { opacity: 1; }
 .photo .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); }
 .photo .none svg { width: 44px; height: 44px; stroke-width: 1.5; }
@@ -570,8 +593,11 @@ const lbcSearch = set => `https://www.leboncoin.fr/recherche?category=41&text=${
 
 function cardHtml(d) {
   const l = d.listing || {}, n = d.negotiation, p = d.profit, set = d.set || {};
-  const photo = safeUrl(l.image)
-    ? `<img class="shot" src="${esc(l.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="this.classList.add('ok')">`
+  const imgs = (l.images && l.images.length ? l.images : [l.image]).filter(u => safeUrl(u));
+  const photo = imgs.length
+    ? `<div class="track">${imgs.map((u, i) => `<img class="shot" src="${esc(u)}" alt="" loading="${i ? "lazy" : "eager"}" decoding="async" referrerpolicy="no-referrer" onload="this.classList.add('ok')">`).join("")}</div>`
+      + (imgs.length > 1 ? `<button class="nav prev" type="button" data-act="prev" aria-label="Photo précédente" disabled>${ic("chev")}</button><button class="nav next" type="button" data-act="next" aria-label="Photo suivante">${ic("chev")}</button>
+        <div class="dots" aria-hidden="true">${imgs.map((_, i) => `<span${i ? "" : ' class="on"'}></span>`).join("")}</div>` : "")
     : `<div class="none">${ic("box")}</div>`;
   const src = l.platform === "leboncoin" ? `<img class="src" src="${LBC}" alt="LeBonCoin" title="LeBonCoin">`
     : `<img class="src" src="${VINTED}" alt="Vinted" title="Vinted">`;
@@ -841,6 +867,56 @@ function openNote(d, btn) {
   });
 }
 
+// ---- Photos: swipe or arrows through all of them, a large full view on hover -------------
+const slideOf = t => Math.round(t.scrollLeft / Math.max(1, t.clientWidth));
+function syncPhoto(ph) {
+  const t = ph.querySelector(".track");
+  if (!t) return;
+  const i = slideOf(t), n = t.children.length;
+  ph.querySelectorAll(".dots span").forEach((s, k) => s.classList.toggle("on", k === i));
+  const prev = ph.querySelector(".nav.prev"), next = ph.querySelector(".nav.next");
+  if (prev) prev.disabled = i === 0;
+  if (next) next.disabled = i >= n - 1;
+  if (pvPhoto === ph) showPreview(ph);
+}
+grid.addEventListener("scroll", e => { if (e.target.classList?.contains("track")) syncPhoto(e.target.closest(".photo")); }, true);
+
+const pv = document.createElement("div");
+pv.className = "preview"; pv.innerHTML = `<img alt=""><span class="count"></span>`;
+document.body.append(pv);
+let pvPhoto = null, pvTimer = null;
+function showPreview(ph) {
+  const t = ph.querySelector(".track");
+  const img = t?.children[slideOf(t)];
+  if (!img) return;
+  const r = ph.getBoundingClientRect(), gap = 12;
+  const size = Math.min(460, innerHeight - 24, Math.max(r.left, innerWidth - r.right) - gap - 8);
+  if (size < 240) return;  // no room beside the card (small screen): the card photo is enough
+  const left = innerWidth - r.right - gap >= size ? r.right + gap : r.left - gap - size;
+  const top = Math.max(12, Math.min(r.top + r.height / 2 - size / 2, innerHeight - size - 12));
+  Object.assign(pv.style, { width: size + "px", height: size + "px", left: left + "px", top: top + "px" });
+  const big = pv.querySelector("img");
+  if (big.getAttribute("src") !== img.src) big.src = img.src;
+  const n = t.children.length;
+  pv.querySelector(".count").textContent = n > 1 ? `${slideOf(t) + 1} / ${n}` : "";
+  pv.querySelector(".count").hidden = n < 2;
+  pv.classList.add("on");
+}
+function hidePreview() { clearTimeout(pvTimer); pvPhoto = null; pv.classList.remove("on"); }
+grid.addEventListener("pointerover", e => {
+  if (e.pointerType !== "mouse") return;
+  const ph = e.target.closest(".photo");
+  if (!ph || !ph.querySelector(".track") || ph === pvPhoto) return;
+  clearTimeout(pvTimer);
+  pvPhoto = ph;
+  pvTimer = setTimeout(() => { if (pvPhoto === ph) showPreview(ph); }, 180);
+});
+grid.addEventListener("pointerout", e => {
+  const ph = e.target.closest(".photo");
+  if (ph && !ph.contains(e.relatedTarget)) hidePreview();
+});
+addEventListener("scroll", hidePreview, { passive: true });
+
 function setHidden(d, hidden) { d.hidden = hidden; render(); send(d.id, hidden ? "hide" : "unhide"); }
 
 grid.addEventListener("click", e => {
@@ -848,6 +924,11 @@ grid.addEventListener("click", e => {
   if (!el) return;
   const d = state.deals.find(x => x.id === Number(el.closest(".card").dataset.id));
   if (!d) return;
+  if (el.dataset.act === "prev" || el.dataset.act === "next") {
+    const t = el.closest(".photo").querySelector(".track");
+    t.scrollBy({ left: (el.dataset.act === "next" ? 1 : -1) * t.clientWidth, behavior: "smooth" });
+    return;
+  }
   if (el.dataset.act === "market") { openMarket(d, el); return; }
   if (el.dataset.act === "sell") { openSell(d, el); return; }
   if (el.dataset.act === "note") { openNote(d, el); return; }

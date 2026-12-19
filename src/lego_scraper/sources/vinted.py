@@ -149,6 +149,7 @@ def parse_catalog_item(raw: dict, base_url: str) -> Listing | None:
         url=url if url.startswith("http") else f"{base_url}{url}",
         condition=condition,
         image=(photos[0].get("url") if photos else None) or p.get("thumbnailUrl") or "",
+        images=[ph["url"] for ph in photos if ph.get("url")],
         seller_url=f"{base_url}/member/{user['id']}" if user.get("id") else "",
         seller_is_pro=bool(user.get("isBusiness")),
         favourites=p.get("favouriteCount"),
@@ -161,6 +162,18 @@ def apply_item_page(listing: Listing, payload: str) -> Listing:
     descriptions = [json.loads(f'"{d}"') for d in _DESCRIPTION.findall(payload)]
     if descriptions:
         listing.description = max(descriptions, key=len)
+
+    # Search results carry the first photo only; the item page has all of them.
+    at = payload.find('"photos":[')
+    if at >= 0:
+        try:
+            photos, _ = json.JSONDecoder().raw_decode(payload, at + len('"photos":'))
+        except json.JSONDecodeError:
+            photos = []
+        urls = [ph["url"] for ph in photos if isinstance(ph, dict) and ph.get("url")]
+        if urls:
+            listing.images = urls
+            listing.image = urls[0]
 
     cond = _CONDITION_FIELD.search(payload)
     if cond:

@@ -64,6 +64,7 @@ def parse_search_ad(ad: dict) -> Listing | None:
         url=ad.get("url") or f"{BASE_URL}/ad/jeux_jouets/{ad_id}",
         condition=parse_condition(ad.get("attributes") or []),
         image=urls[0] if urls else "",
+        images=list(urls),
         seller_name=owner.get("name") or "",
         seller_url=(f"{BASE_URL}/profile/{owner.get('user_id') or owner.get('store_id')}/offers"
                     if owner.get("user_id") or owner.get("store_id") else ""),
