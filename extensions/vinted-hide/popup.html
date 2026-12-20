@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 240px; margin: 0; padding: 16px; font: 15px/1.4 system-ui, sans-serif; color: #222; }
+  h1 { margin: 0 0 8px; font-size: 17px; }
+  p { margin: 0 0 14px; }
+  b { font-size: 22px; }
+  button { width: 100%; padding: 10px; border: 0; border-radius: 10px; background: #09a5ae;
+    color: #fff; font: 700 15px system-ui, sans-serif; cursor: pointer; }
+  button:disabled { background: #bbb; cursor: default; }
+  button.confirm { background: #d33; }
+</style>
+</head>
+<body>
+  <h1>Vinted Masquer</h1>
+  <p><b id="count">0</b> annonce(s) masquée(s)</p>
+  <button id="reset">Tout démasquer</button>
+  <script src="popup.js"></script>
+</body>
+</html>

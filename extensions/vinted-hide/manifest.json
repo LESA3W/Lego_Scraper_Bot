@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Vinted Masquer",
+  "version": "1.0.0",
+  "description": "Masque les annonces Vinted que tu ne veux plus voir, d'un clic.",
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://www.vinted.fr/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Vinted Masquer",
+    "default_popup": "popup.html"
+  }
+}
