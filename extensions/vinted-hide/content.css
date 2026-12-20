@@ -17,13 +17,8 @@
   color: #fff;
   font: 600 12px/1 system-ui, sans-serif;
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s, background 0.15s;
-}
-
-.vh-card:hover .vh-hide,
-.vh-hide:focus-visible {
-  opacity: 1;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  transition: background 0.15s;
 }
 
 .vh-hide:hover {

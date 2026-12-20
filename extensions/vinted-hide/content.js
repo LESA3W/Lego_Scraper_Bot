@@ -26,11 +26,20 @@
     paintAll();
   }
 
-  function decorate(card) {
-    const m = ID_RE.exec(card.dataset.testid || "");
-    if (!m) return;
-    const id = m[1];
+  // Finds the card around an item link: the product box, else the grid cell.
+  function cardOf(link) {
+    for (let el = link.parentElement; el && el !== document.body; el = el.parentElement) {
+      const t = el.dataset ? el.dataset.testid || "" : "";
+      const cls = typeof el.className === "string" ? el.className : "";
+      if (ID_RE.test(t) || /item-block$/.test(t) || cls.includes("new-item-box__container")) return el;
+      if (t === "grid-item") return el;
+    }
+    return null;
+  }
+
+  function decorate(card, id) {
     card.classList.add("vh-card");
+    card.dataset.vhId = id;
 
     let btn = card.querySelector(":scope > .vh-hide");
     if (!btn) {
@@ -42,7 +51,7 @@
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        setHidden(id, true);
+        setHidden(card.dataset.vhId, true);
       });
       card.appendChild(btn);
     }
@@ -57,7 +66,7 @@
       veil.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (e.target.closest(".vh-show")) setHidden(id, false);
+        if (e.target.closest(".vh-show")) setHidden(card.dataset.vhId, false);
       });
       card.appendChild(veil);
     }
@@ -66,7 +75,19 @@
   }
 
   function paintAll() {
-    document.querySelectorAll(CARD).forEach(decorate);
+    const seen = new Set();
+    document.querySelectorAll(CARD).forEach((card) => {
+      const m = ID_RE.exec(card.dataset.testid || "");
+      if (m) {
+        seen.add(card);
+        decorate(card, m[1]);
+      }
+    });
+    document.querySelectorAll('a[href*="/items/"]').forEach((a) => {
+      const m = /\/items\/(\d+)/.exec(a.getAttribute("href") || "");
+      const card = m && cardOf(a);
+      if (card && !seen.has(card) && !card.parentElement.closest(".vh-card")) decorate(card, m[1]);
+    });
   }
 
   let queued = false;
