@@ -161,7 +161,6 @@
   border-radius: 12px;
   background: #fff;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  pointer-events: none;
 }
 
 .vh-preview.on {
@@ -237,4 +236,44 @@
   border-color: #09a5ae;
   background: #09a5ae;
   color: #fff;
+}
+
+.vh-pnav {
+  position: absolute;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  margin-top: -23px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  color: #222;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+
+.vh-pnav svg {
+  width: 26px;
+  height: 26px;
+}
+
+.vh-pnav.prev {
+  left: 16px;
+}
+
+.vh-pnav.next {
+  right: 16px;
+}
+
+.vh-pnav:hover {
+  transform: scale(1.08);
+}
+
+.vh-pnav:disabled {
+  display: none;
 }

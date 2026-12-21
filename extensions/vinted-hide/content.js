@@ -1,5 +1,5 @@
 // Vinted Masquer: hide button and grey veil on listing cards, a hide button on the
-// item page, a photo carousel on cards and a full-size hover preview.
+// item page, a photo carousel on cards and a full-size hover preview you can browse.
 // Hidden item ids live in chrome.storage.local under "hidden" as {id: timestamp}.
 (() => {
   const ID_RE = /^product-item-id-(\d+)$/;
@@ -89,11 +89,46 @@
 
   const preview = document.createElement("div");
   preview.className = "vh-preview";
-  preview.innerHTML = '<img alt=""><span class="vh-preview-count"></span>';
+  preview.innerHTML =
+    '<img alt=""><span class="vh-preview-count"></span>' +
+    `<button type="button" class="vh-pnav prev" title="Photo précédente">${chevL}</button>` +
+    `<button type="button" class="vh-pnav next" title="Photo suivante">${chevR}</button>`;
   const previewImg = preview.querySelector("img");
   const previewCount = preview.querySelector(".vh-preview-count");
+  const previewPrev = preview.querySelector(".vh-pnav.prev");
+  const previewNext = preview.querySelector(".vh-pnav.next");
   let previewCard = null;
   let previewTimer = 0;
+  let leaveTimer = 0;
+
+  // Leaving the card waits a moment so the mouse can travel into the preview.
+  function softHide() {
+    clearTimeout(previewTimer);
+    clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(hidePreview, 350);
+  }
+
+  function keepPreview() {
+    clearTimeout(leaveTimer);
+  }
+
+  preview.addEventListener("mouseenter", keepPreview);
+  preview.addEventListener("mouseleave", softHide);
+  for (const [b, dir] of [
+    [previewPrev, -1],
+    [previewNext, 1],
+  ]) {
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (previewCard) step(previewCard, dir);
+    });
+  }
+  addEventListener("keydown", (e) => {
+    if (!previewCard || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    e.preventDefault();
+    step(previewCard, e.key === "ArrowLeft" ? -1 : 1);
+  });
 
   function placePreview(card) {
     const r = card.getBoundingClientRect();
@@ -117,7 +152,10 @@
     previewCard = card;
     if (!preview.isConnected) document.body.appendChild(preview);
     if (previewImg.getAttribute("src") !== src) previewImg.src = src;
-    previewCount.textContent = st.photos && st.photos.length > 1 ? `${st.idx + 1} / ${st.photos.length}` : "";
+    const many = Boolean(st.photos && st.photos.length > 1);
+    previewCount.textContent = many ? `${st.idx + 1} / ${st.photos.length}` : "";
+    previewPrev.disabled = !many || st.idx === 0;
+    previewNext.disabled = st.photos ? !many || st.idx === st.photos.length - 1 : false;
     preview.classList.add("on");
     placePreview(card);
     previewImg.onload = () => previewCard === card && placePreview(card);
@@ -125,11 +163,12 @@
 
   function hidePreview() {
     clearTimeout(previewTimer);
+    clearTimeout(leaveTimer);
     previewCard = null;
     preview.classList.remove("on");
   }
 
-  addEventListener("scroll", hidePreview, { passive: true });
+  addEventListener("scroll", () => preview.matches(":hover") || hidePreview(), { passive: true });
 
   // ---------- card carousel ----------
 
@@ -218,11 +257,12 @@
       area.addEventListener("mouseenter", () => {
         const c = area.closest(".vh-card");
         if (!c || !c._vh) return;
+        keepPreview();
         loadPhotos(c);
         clearTimeout(previewTimer);
         previewTimer = setTimeout(() => showPreview(c), 250);
       });
-      area.addEventListener("mouseleave", hidePreview);
+      area.addEventListener("mouseleave", softHide);
     }
   }
 
