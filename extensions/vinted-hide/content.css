@@ -151,6 +151,37 @@
   pointer-events: none;
 }
 
+/* ---------- listing age ---------- */
+
+.vh-age {
+  display: block;
+  align-self: flex-start;
+  min-height: 24px;
+  margin: 6px 0 2px;
+}
+
+.vh-age.on {
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font: 700 13px/16px system-ui, sans-serif;
+}
+
+.vh-age[data-tone="new"] {
+  background: #dff5e3;
+  color: #12632a;
+}
+
+.vh-age[data-tone="mid"] {
+  background: #fff0d6;
+  color: #8a5300;
+}
+
+.vh-age[data-tone="old"] {
+  background: #fde2e1;
+  color: #a1231c;
+}
+
 /* ---------- full-size hover preview ---------- */
 
 .vh-preview {

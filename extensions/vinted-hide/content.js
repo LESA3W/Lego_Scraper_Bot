@@ -31,6 +31,7 @@
   // ---------- photos (fetched from the item page, only on hover) ----------
 
   const photoCache = new Map();
+  const itemUrl = new Map();
   const queue = [];
   let running = 0;
 
@@ -57,14 +58,39 @@
     return [];
   }
 
+  // Vinted's own "Ajouté" label, e.g. "Il y a 3 jours". Server HTML first, RSC payload second.
+  function ageFrom(html) {
+    const m =
+      /itemProp="upload_date"><span[^>]*>([^<]+)</.exec(html) ||
+      /\\"code\\":\\"upload_date\\",\\"data\\":\{\\"title\\":\\"[^\\]*\\",\\"value\\":\\"([^\\]+)\\"/.exec(html);
+    return m ? m[1].trim() : "";
+  }
+
+  // One page fetch gives both the photos and the age. Hover requests jump the queue.
+  let pausedUntil = 0;
   function pump() {
+    const wait = pausedUntil - Date.now();
+    if (wait > 0) return void setTimeout(pump, wait);
     while (running < 2 && queue.length) {
-      const { id, resolve } = queue.shift();
+      const job = queue.shift();
       running++;
-      fetch(`/items/${id}`, { credentials: "include" })
-        .then((r) => (r.ok ? r.text() : ""))
-        .then((html) => resolve(photosFrom(html)))
-        .catch(() => resolve([]))
+      // The card's own slug URL avoids a 307 redirect (two requests per card).
+      fetch(itemUrl.get(job.id) || `/items/${job.id}`, { credentials: "include" })
+        .then((r) => {
+          if (r.status === 429) {
+            pausedUntil = Date.now() + 30000;
+            queue.unshift(job);
+            return r.body && r.body.cancel().then(() => null);
+          }
+          return r.ok ? r.text() : r.body && r.body.cancel().then(() => "");
+        })
+        .then((html) => {
+          if (html === null || html === undefined) return;
+          const info = { photos: photosFrom(html), age: ageFrom(html) };
+          learnFrom(job.id, info.age);
+          job.resolve(info);
+        })
+        .catch(() => job.resolve({ photos: [], age: "" }))
         .finally(() => {
           running--;
           pump();
@@ -72,17 +98,185 @@
     }
   }
 
-  function getPhotos(id) {
-    if (!photoCache.has(id)) {
-      photoCache.set(
-        id,
-        new Promise((resolve) => {
-          queue.push({ id, resolve });
-          pump();
-        })
-      );
+  function getInfo(id, urgent) {
+    let entry = photoCache.get(id);
+    if (!entry) {
+      entry = {};
+      entry.promise = new Promise((resolve) => {
+        entry.job = { id, resolve };
+        queue.push(entry.job);
+      });
+      photoCache.set(id, entry);
     }
-    return photoCache.get(id);
+    if (urgent && entry.job) {
+      const i = queue.indexOf(entry.job);
+      if (i > 0) queue.unshift(queue.splice(i, 1)[0]);
+    }
+    pump();
+    return entry.promise;
+  }
+
+  const getPhotos = (id) => getInfo(id, true).then((info) => info.photos);
+
+  // ---------- listing age under each card ----------
+  // Vinted shows no date in search results. Item ids grow with time, so each card
+  // gets an instant estimate from (id, time) anchors at zero network cost. Every item
+  // page fetched anyway (hover for photos, one per search page) gives Vinted's exact
+  // "Ajouté il y a ..." label: the card shows it and it becomes a new anchor, so the
+  // estimate recalibrates itself as you browse.
+
+  // Read from item pages on 11 Dec 2026 (same table as the bot, sources/vinted.py).
+  const BASE_ANCHORS = [
+    [1641931305, 1670716800],
+    [7376977114, 1762819200],
+    [8242009782, 1773187200],
+    [9350950612, 1783728000],
+    [9945153623, 1789084800],
+    [10403031452, 1792713600],
+    [10668737367, 1793923200],
+    [10832422260, 1795132800],
+    [10960108465, 1795737600],
+    [11056416006, 1796342400],
+    [11139695972, 1796774400],
+    [11169113950, 1796947200],
+  ];
+  let learned = []; // [[id, unix seconds]] from exact labels, newest last
+  let anchors = BASE_ANCHORS;
+
+  function rebuildAnchors() {
+    const all = [...BASE_ANCHORS, ...learned].sort((a, b) => a[0] - b[0]);
+    // Keep time increasing with id; a noisy point that breaks the order is dropped.
+    let maxT = -Infinity;
+    anchors = all.filter((p) => p[1] > maxT && ((maxT = p[1]), true));
+  }
+
+  function estimateTime(id) {
+    const i = Number(id);
+    const a = anchors;
+    if (!i || !a.length) return 0;
+    if (i <= a[0][0]) return a[0][1];
+    for (let k = 1; k < a.length; k++) {
+      if (i <= a[k][0]) {
+        const [i0, t0] = a[k - 1];
+        const [i1, t1] = a[k];
+        return t0 + ((t1 - t0) * (i - i0)) / (i1 - i0);
+      }
+    }
+    // Past the newest anchor: extrapolate at the pace of the last two days or more.
+    const last = a[a.length - 1];
+    let ref = a[0];
+    for (let k = a.length - 2; k >= 0; k--) {
+      if (last[1] - a[k][1] >= 2 * 86400) {
+        ref = a[k];
+        break;
+      }
+    }
+    const perSec = (last[0] - ref[0]) / Math.max(1, last[1] - ref[1]) || 15600000 / 86400;
+    return last[1] + (i - last[0]) / perSec;
+  }
+
+  // "Il y a 3 jours" / "3 days ago" -> seconds ago, null when unknown.
+  const UNITS = [
+    [/^min|^minute/, 60],
+    [/^h|^heure|^hour/, 3600],
+    [/^jour|^day/, 86400],
+    [/^semaine|^week/, 7 * 86400],
+    [/^mois|^month/, 30 * 86400],
+    [/^an|^année|^year/, 365 * 86400],
+  ];
+  function labelSeconds(label) {
+    const s = label.toLowerCase();
+    if (/instant|now|seconde|second/.test(s)) return 0;
+    const m = /(\d+|une?|an?)\s+([a-zéû]+)/.exec(s.replace(/^il y a\s+/, ""));
+    if (!m) return null;
+    const n = /^\d+$/.test(m[1]) ? Number(m[1]) : 1;
+    for (const [re, sec] of UNITS) if (re.test(m[2])) return n * sec;
+    return null;
+  }
+
+  function fmtAge(sec) {
+    const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+    const d = sec / 86400;
+    if (sec < 3600) return `Il y a ${Math.max(1, Math.round(sec / 60))} min`;
+    if (sec < 86400) return `Il y a ${Math.floor(sec / 3600)} h`;
+    if (d < 7) return "Il y a " + plural(Math.floor(d), "jour", "jours");
+    if (d < 30) return "Il y a " + plural(Math.floor(d / 7), "semaine", "semaines");
+    if (d < 365) return `Il y a ${Math.max(1, Math.floor(d / 30))} mois`;
+    return "Il y a " + plural(Math.floor(d / 365), "an", "ans");
+  }
+
+  function ageTone(sec) {
+    if (sec >= 30 * 86400) return "old";
+    if (sec >= 7 * 86400) return "mid";
+    return "new";
+  }
+
+  // Exact labels seen this session: id -> {label, sec, at}
+  const exact = new Map();
+  try {
+    for (const [id, v] of Object.entries(JSON.parse(sessionStorage.getItem("vh-exact") || "{}"))) exact.set(id, v);
+  } catch {}
+  function saveExact() {
+    try {
+      sessionStorage.setItem("vh-exact", JSON.stringify(Object.fromEntries([...exact].slice(-500))));
+    } catch {}
+  }
+
+  function learnFrom(id, label) {
+    if (!label) return;
+    const sec = labelSeconds(label);
+    exact.set(String(id), { label, sec, at: Date.now() });
+    saveExact();
+    // Only labels precise to the hour or day make good anchors.
+    if (sec === null || sec >= 7 * 86400) return;
+    const t = Math.round(Date.now() / 1000 - sec - (sec >= 86400 ? 43200 : 0));
+    learned = learned.filter((p) => p[0] !== Number(id)).concat([[Number(id), t]]).slice(-60);
+    rebuildAnchors();
+    chrome.storage.local.set({ anchors: learned });
+    document.querySelectorAll(".vh-card").forEach(paintAge);
+  }
+
+  function paintAge(card) {
+    const tag = card.querySelector(":scope > .vh-age");
+    const id = card.dataset.vhId;
+    if (!tag || !id) return;
+    const ex = exact.get(id);
+    let text;
+    let sec;
+    if (ex) {
+      sec = ex.sec === null ? null : ex.sec + (Date.now() - ex.at) / 1000;
+      text = ex.label;
+      tag.title = "Date affichée par Vinted";
+    } else {
+      sec = Math.max(0, Date.now() / 1000 - estimateTime(id));
+      text = "≈ " + fmtAge(sec);
+      tag.title = "Estimation d'après le numéro de l'annonce. Survole la photo pour la date exacte.";
+    }
+    const full = "🕒 " + text;
+    if (tag.textContent !== full) tag.textContent = full;
+    tag.dataset.tone = sec === null ? "mid" : ageTone(sec);
+    tag.classList.add("on");
+  }
+
+  function addAge(card) {
+    if (!card.querySelector(":scope > .vh-age")) {
+      const tag = document.createElement("div");
+      tag.className = "vh-age";
+      card.appendChild(tag);
+    }
+    paintAge(card);
+  }
+
+  // One request per search page: the newest visible listing, to keep anchors fresh.
+  let refreshedFor = "";
+  function refreshAnchors(ids) {
+    if (!ids.length || refreshedFor === location.href) return;
+    refreshedFor = location.href;
+    const newest = String(Math.max(...ids.map(Number)));
+    const last = anchors[anchors.length - 1];
+    const recent = learned.length && Date.now() / 1000 - learned[learned.length - 1][1] < 3 * 3600;
+    if (exact.has(newest) || (recent && Number(newest) <= last[0])) return;
+    getInfo(newest);
   }
 
   // ---------- full-size hover preview ----------
@@ -281,6 +475,8 @@
   function decorate(card, id) {
     card.classList.add("vh-card");
     card.dataset.vhId = id;
+    const link = card.querySelector(`a[href*="/items/${id}-"]`);
+    if (link) itemUrl.set(id, link.pathname);
 
     if (!card.querySelector(":scope > .vh-hide")) {
       const btn = document.createElement("button");
@@ -312,6 +508,7 @@
     }
 
     addCarousel(card, id);
+    addAge(card);
     card.classList.toggle("vh-hidden", Boolean(hidden[id]));
   }
 
@@ -365,6 +562,7 @@
       }
     });
     paintItemPage();
+    if (!location.pathname.startsWith("/items/")) refreshAnchors([...seen].map((c) => c.dataset.vhId));
   }
 
   let queued = false;
@@ -386,8 +584,10 @@
     }, 1000);
   }
 
-  chrome.storage.local.get({ hidden: {} }, (data) => {
+  chrome.storage.local.get({ hidden: {}, anchors: [] }, (data) => {
     hidden = data.hidden || {};
+    learned = Array.isArray(data.anchors) ? data.anchors : [];
+    rebuildAnchors();
     if (document.readyState === "complete") start();
     else addEventListener("load", start, { once: true });
   });
